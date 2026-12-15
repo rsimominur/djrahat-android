@@ -1,5 +1,6 @@
 package com.djrahat.app
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.viewinterop.AndroidView
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -305,8 +308,33 @@ private fun YoutubePlaylistPlayer() {
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
-                webChromeClient = WebChromeClient()
-                webViewClient = WebViewClient()
+                webChromeClient = object : WebChromeClient() {
+                    private var fullscreenView: View? = null
+                    private var fullscreenCallback: CustomViewCallback? = null
+                    private var originalSystemUi = 0
+                    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                        val activity = context as? Activity ?: return
+                        if (fullscreenView != null) { callback.onCustomViewHidden(); return }
+                        fullscreenView = view
+                        fullscreenCallback = callback
+                        val decor = activity.window.decorView as ViewGroup
+                        originalSystemUi = decor.systemUiVisibility
+                        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                        decor.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    }
+                    override fun onHideCustomView() {
+                        val activity = context as? Activity ?: return
+                        val decor = activity.window.decorView as ViewGroup
+                        fullscreenView?.let { decor.removeView(it) }
+                        fullscreenView = null
+                        decor.systemUiVisibility = originalSystemUi
+                        fullscreenCallback?.onCustomViewHidden()
+                        fullscreenCallback = null
+                    }
+                }
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
+                }
                 setBackgroundColor(android.graphics.Color.BLACK)
                 loadDataWithBaseURL("https://www.youtube-nocookie.com/", html, "text/html", "UTF-8", null)
             }
