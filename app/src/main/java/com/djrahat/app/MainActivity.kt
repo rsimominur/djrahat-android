@@ -7,6 +7,10 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -171,18 +175,14 @@ fun DJRahatApp() {
                         else if (filtered.isEmpty()) item { Notice("No tracks found in the public audio feed. The live site's actual music API/feed needs to be mapped for full catalogue integration.") }
                         else items(filtered, key={it.id}) { t -> SongRow(t,t.id in favorites,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
                     } else if (tab == "Videos") {
-                        item { Heading("Music videos", "Official DJ Rahat video channel") }
+                        item { Heading("DJ Rahat Videos", "Official YouTube channel • Watch inside the app") }
+                        item { YoutubePlaylistPlayer() }
                         item {
-                            Surface(color=Panel, shape=RoundedCornerShape(18.dp), modifier=Modifier.fillMaxWidth().clickable { open(ctx,YOUTUBE) }) {
-                                Column(Modifier.padding(20.dp)) {
-                                    Icon(Icons.Default.PlayCircleFilled,null,tint=Red,modifier=Modifier.size(46.dp))
-                                    Text("DJ Rahat on YouTube",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                                    Text("Open official videos, remixes and music releases.",color=Muted,fontSize=12.sp)
-                                    Button(onClick={open(ctx,YOUTUBE)},colors=ButtonDefaults.buttonColors(containerColor=Red)) { Text("Browse videos") }
-                                }
+                            LinkRow("Open official YouTube channel", "View channel, playlists and details", Icons.Default.OpenInNew) {
+                                open(ctx, YOUTUBE)
                             }
                         }
-                        item { Notice("The video page is linked to the official channel. For an in-app video catalogue and player, the website's actual video list or an authorized YouTube Data API feed must be connected.") }
+                        item { Text("Videos are streamed from YouTube's official embedded player. Playback and availability follow YouTube's settings and policies.", color=Muted, fontSize=11.sp) }
                     } else {
                         item { Heading("Your library", "Favourites saved on this device") }
                         val saved = tracks.filter { it.id in favorites }
@@ -266,3 +266,51 @@ private fun time(ms:Long):String { val s=(ms.coerceAtLeast(0)/1000).toInt(); ret
     }
 }
 @Composable private fun Notice(text:String) { Surface(color=Panel,shape=RoundedCornerShape(14.dp)) { Text(text,color=Muted,fontSize=12.sp,modifier=Modifier.padding(16.dp)) } }
+
+
+@Composable
+private fun YoutubePlaylistPlayer() {
+    val html = remember {
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+          <style>
+            html,body { margin:0; padding:0; background:#080808; width:100%; height:100%; overflow:hidden; }
+            .player { position:relative; width:100%; height:100%; background:#080808; }
+            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+          </style>
+        </head>
+        <body>
+          <div class="player">
+            <iframe
+              src="https://www.youtube-nocookie.com/embed/videoseries?list=UUY03B6EnoJv9lDUq-Z-JLtg&playsinline=1&rel=0"
+              title="DJ Rahat official YouTube videos"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allowfullscreen>
+            </iframe>
+          </div>
+        </body>
+        </html>
+        """.trimIndent()
+    }
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().height(250.dp),
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = true
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                webChromeClient = WebChromeClient()
+                webViewClient = WebViewClient()
+                setBackgroundColor(android.graphics.Color.BLACK)
+                loadDataWithBaseURL("https://www.youtube-nocookie.com/", html, "text/html", "UTF-8", null)
+            }
+        },
+        update = { }
+    )
+}
