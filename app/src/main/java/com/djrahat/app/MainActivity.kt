@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -51,6 +52,7 @@ private val Muted = Color(0xFFAAA2A2)
 private const val SITE = "https://djrahat.com/"
 private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
 private const val YOUTUBE = "https://www.youtube.com/@djrahat"
+private const val ARTIST_PHOTO = "https://i.scdn.co/image/ab6761610000e5eb70b6528f42170023ac0ed301"
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat")
 
@@ -139,6 +141,17 @@ fun DJRahatApp() {
                         }
                     }
                     if (tab == "Home") {
+                        item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(model = ARTIST_PHOTO, contentDescription = "DJ Rahat artist portrait", modifier = Modifier.size(104.dp).background(Panel, RoundedCornerShape(18.dp)))
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("DJ RAHAT", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                                    Text("Official artist from Bangladesh", color = Muted, fontSize = 12.sp)
+                                    Text("Music, mixes and videos", color = Red, fontSize = 11.sp)
+                                }
+                            }
+                        }
                         item {
                             Box(Modifier.fillMaxWidth().height(190.dp).background(Brush.linearGradient(listOf(Color(0xFF9B111E), Color(0xFF430B12), Color(0xFF171111))), RoundedCornerShape(22.dp)).padding(20.dp), contentAlignment = Alignment.BottomStart) {
                                 Column {
