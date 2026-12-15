@@ -1,5 +1,7 @@
 package com.djrahat.app
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -19,27 +21,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
-private val Black = Color(0xFF080808)
-private val Card = Color(0xFF171717)
+private val Bg = Color(0xFF080808)
+private val Panel = Color(0xFF171313)
 private val Red = Color(0xFFE21B2D)
-private val Muted = Color(0xFFAAAAAA)
+private val Muted = Color(0xFFAAA2A2)
+private const val SITE = "https://djrahat.com/"
+private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
+private const val YOUTUBE = "https://www.youtube.com/@djrahat"
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat")
-
-data class Video(val title: String, val youtubeId: String, val subtitle: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,223 +54,215 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private suspend fun loadWebsiteAudio(): List<Track> = withContext(Dispatchers.IO) {
+private suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
     try {
-        val connection = (URL("https://djrahat.com/wp-json/wp/v2/media?media_type=audio&per_page=50").openConnection() as HttpURLConnection)
-        connection.connectTimeout = 12000
-        connection.readTimeout = 12000
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0")
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        connection.disconnect()
-        val json = JSONArray(body)
+        val c = URL("https://djrahat.com/wp-json/wp/v2/media?media_type=audio&per_page=100").openConnection() as HttpURLConnection
+        c.connectTimeout = 12000
+        c.readTimeout = 12000
+        c.setRequestProperty("User-Agent", "DJRahatAndroid/1.0")
+        if (c.responseCode !in 200..299) { c.disconnect(); return@withContext emptyList() }
+        val json = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+        c.disconnect()
         buildList {
             for (i in 0 until json.length()) {
-                val item = json.getJSONObject(i)
-                val mediaUrl = item.optString("source_url")
-                if (mediaUrl.startsWith("https://") || mediaUrl.startsWith("http://")) {
-                    val rawTitle = item.optJSONObject("title")?.optString("rendered").orEmpty()
-                    val cleanTitle = rawTitle.replace(Regex("<[^>]*>"), "").ifBlank { "DJ Rahat Track ${i + 1}" }
-                    add(Track(item.optInt("id", i), cleanTitle, mediaUrl))
+                val o = json.getJSONObject(i)
+                val src = o.optString("source_url")
+                if (src.startsWith("https://")) {
+                    val title = o.optJSONObject("title")?.optString("rendered").orEmpty()
+                        .replace(Regex("<[^>]*>"), "").ifBlank { "DJ Rahat Track ${i + 1}" }
+                    add(Track(o.optInt("id", i), title, src))
                 }
             }
         }
-    } catch (_: Exception) {
-        emptyList()
-    }
+    } catch (_: Exception) { emptyList() }
 }
 
 @Composable
 fun DJRahatApp() {
-    val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val ctx = LocalContext.current
+    var controller by remember { mutableStateOf<MediaController?>(null) }
     var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    var selectedTrack by remember { mutableStateOf<Track?>(null) }
-    var isPlaying by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("Home") }
-    var favorites by remember { mutableStateOf(setOf<Int>()) }
-    var message by remember { mutableStateOf("Loading audio from djrahat.com…") }
+    var query by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<Track?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    var showPlayer by remember { mutableStateOf(false) }
+    var favorites by remember { mutableStateOf(readFavorites(ctx)) }
 
-    val videos = remember {
-        listOf(
-            Video("DJ Rahat x Parvez Sazzad | Bangla Folk Mashup", "jHduRTsgmmU", "Official music video"),
-            Video("DJ Rahat x Meer Masum x Dilruba Khan | Pagol Mon", "7gRqKZBbDxU", "Bangla remix"),
-            Video("DJ Rahat x Zidan | Dhaka Dreams", "Of184LIHFnE", "Official EDM video"),
-            Video("DJ Rahat x Tasnim Anika x Hasib | Love Mashup", "WUyxhCY8e-4", "Official music video")
-        )
+    val future = remember {
+        MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, MusicPlaybackService::class.java))).buildAsync()
     }
-
-    DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(Unit) {
-        tracks = loadWebsiteAudio()
-        loading = false
-        message = if (tracks.isEmpty()) "No public MP3 files were found in the website media library yet." else "${tracks.size} audio tracks loaded from DJ Rahat website."
+    DisposableEffect(future) {
+        future.addListener({ try { controller = future.get() } catch (_: Exception) {} }, ctx.mainExecutor)
+        onDispose { MediaController.releaseFuture(future) }
     }
-    DisposableEffect(player) {
+    DisposableEffect(controller) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onIsPlayingChanged(isNowPlaying: Boolean) { playing = isNowPlaying }
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                selected = tracks.firstOrNull { it.id.toString() == item?.mediaId } ?: selected
+            }
         }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        controller?.addListener(listener)
+        onDispose { controller?.removeListener(listener) }
     }
+    LaunchedEffect(Unit) { tracks = loadTracks(); loading = false }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Black, surface = Card)) {
-        Scaffold(
-            containerColor = Black,
-            bottomBar = {
-                NavigationBar(containerColor = Color(0xFF111111)) {
-                    listOf("Home" to Icons.Default.Home, "Audio" to Icons.Default.MusicNote, "Videos" to Icons.Default.VideoLibrary, "Library" to Icons.Default.Favorite).forEach { item ->
-                        NavigationBarItem(
-                            selected = tab == item.first,
-                            onClick = { tab = item.first },
-                            icon = { Icon(item.second, contentDescription = item.first) },
-                            label = { Text(item.first) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Red, selectedTextColor = Color.White, indicatorColor = Red.copy(alpha = .16f), unselectedIconColor = Muted, unselectedTextColor = Muted)
-                        )
-                    }
+    MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
+        Scaffold(containerColor = Bg, bottomBar = {
+            NavigationBar(containerColor = Color(0xFF101010)) {
+                listOf("Home" to Icons.Default.Home, "Music" to Icons.Default.MusicNote, "Videos" to Icons.Default.VideoLibrary, "Library" to Icons.Default.Favorite).forEach { (name, icon) ->
+                    NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = { Icon(icon, null) }, label = { Text(name) },
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Red, selectedTextColor = Color.White, indicatorColor = Red.copy(alpha=.18f), unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
             }
-        ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+        }) { inset ->
+            Column(Modifier.fillMaxSize().padding(inset)) {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(42.dp).background(Red, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Headphones, contentDescription = null, tint = Color.White)
-                            }
+                            Box(Modifier.size(44.dp).background(Red, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Headphones, null, tint = Color.White) }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("DJ RAHAT", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
-                                Text("OFFICIAL MUSIC APP", color = Red, fontSize = 10.sp, letterSpacing = 2.sp)
+                                Text("DJ RAHAT", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                                Text("OFFICIAL MUSIC APP", color = Red, fontSize = 9.sp, letterSpacing = 1.5.sp)
                             }
-                            Text("GUEST", color = Muted, fontSize = 10.sp)
+                            IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
                     }
                     if (tab == "Home") {
                         item {
-                            Box(Modifier.fillMaxWidth().height(164.dp).background(Brush.linearGradient(listOf(Color(0xFF8E101D), Color(0xFF27090D), Color(0xFF151515))), RoundedCornerShape(20.dp)).padding(20.dp), contentAlignment = Alignment.BottomStart) {
+                            Box(Modifier.fillMaxWidth().height(190.dp).background(Brush.linearGradient(listOf(Color(0xFF9B111E), Color(0xFF430B12), Color(0xFF171111))), RoundedCornerShape(22.dp)).padding(20.dp), contentAlignment = Alignment.BottomStart) {
                                 Column {
-                                    Text("DJ RAHAT", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
-                                    Text("Feel the Music.", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Black)
-                                    Text("Bangla Folk • Remix • EDM", color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
+                                    Text("THE OFFICIAL DJ RAHAT EXPERIENCE", color = Color.White.copy(alpha=.8f), fontSize = 10.sp, letterSpacing = 1.sp)
+                                    Text("Turn it up.", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                                    Text("Music • Videos • Playlists", color = Color.White, fontSize = 12.sp)
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { tab = "Music" }, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Icon(Icons.Default.PlayArrow, null); Text("Listen now") }
+                                        OutlinedButton(onClick = { open(ctx, SPOTIFY) }) { Text("Spotify", color = Color.White) }
+                                    }
                                 }
                             }
                         }
-                        item { SectionHeading("Latest from DJ Rahat", "Official music and video collection") }
+                        item { Heading("Discover", "Music and releases from DJ Rahat") }
+                        item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Tile("Audio library", Icons.Default.MusicNote, Modifier.weight(1f)) { tab = "Music" }
+                            Tile("Music videos", Icons.Default.PlayCircle, Modifier.weight(1f)) { tab = "Videos" }
+                        } }
+                        item { Heading("Latest audio", if (loading) "Loading website library…" else "${tracks.size} public audio files found") }
+                        if (loading) item { LinearProgressIndicator(color = Red, modifier = Modifier.fillMaxWidth()) }
+                        else if (tracks.isEmpty()) item { Notice("No public MP3 attachments were returned by the standard WordPress media endpoint. To display the site's actual catalogue, its existing music feed/API must be connected.") }
+                        else items(tracks.take(8), key = { it.id }) { t -> SongRow(t, t.id in favorites, { favorites = changeFavorite(ctx, t.id, favorites) }) { play(t, tracks, controller); selected=t; showPlayer=true } }
+                        item { Heading("Official platforms", "Follow DJ Rahat") }
+                        item { LinkRow("Spotify artist profile", "Albums and singles", Icons.Default.GraphicEq) { open(ctx, SPOTIFY) } }
+                        item { LinkRow("YouTube music videos", "Official video channel", Icons.Default.PlayCircle) { open(ctx, YOUTUBE) } }
+                        item { LinkRow("DJ Rahat website", "Artist news and updates", Icons.Default.Language) { open(ctx, SITE) } }
+                    } else if (tab == "Music") {
+                        item { Heading("All music", "Search the available website audio catalogue") }
                         item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                HomeTile("Audio Songs", Icons.Default.MusicNote, Modifier.weight(1f)) { tab = "Audio" }
-                                HomeTile("Music Videos", Icons.Default.PlayCircle, Modifier.weight(1f)) { tab = "Videos" }
-                            }
+                            OutlinedTextField(value=query, onValueChange={query=it}, modifier=Modifier.fillMaxWidth(), singleLine=true,
+                                placeholder={Text("Search songs")}, leadingIcon={Icon(Icons.Default.Search,null)},
+                                colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Red, unfocusedBorderColor=Panel, focusedTextColor=Color.White, unfocusedTextColor=Color.White))
                         }
-                        item { SectionHeading("Audio Library", message) }
-                        if (loading) item { CircularProgressIndicator(color = Red) }
-                        else if (tracks.isEmpty()) item { EmptyNotice("No public MP3 files found. Add MP3 files to the public WordPress media library on djrahat.com to make them appear here.") }
-                        else items(tracks.take(5), key = { it.id }) { track -> TrackRow(track, favorites.contains(track.id), { favorites = if (favorites.contains(track.id)) favorites - track.id else favorites + track.id }) { playTrack(track, tracks, player); selectedTrack = track } }
-                        item { SectionHeading("Featured Videos", "Watch on the official DJ Rahat channel") }
-                        items(videos.take(2)) { video -> VideoRow(video) { openYoutube(context, video.youtubeId) } }
-                    } else if (tab == "Audio") {
-                        item { SectionHeading("All Audio Songs", message) }
-                        if (loading) item { CircularProgressIndicator(color = Red) }
-                        else if (tracks.isEmpty()) item { EmptyNotice("The website does not currently expose public MP3 media through its WordPress media API. Once MP3 files are publicly available there, this list will populate automatically.") }
-                        else items(tracks, key = { it.id }) { track -> TrackRow(track, favorites.contains(track.id), { favorites = if (favorites.contains(track.id)) favorites - track.id else favorites + track.id }) { playTrack(track, tracks, player); selectedTrack = track } }
+                        val filtered = tracks.filter { it.title.contains(query, true) }
+                        if (loading) item { CircularProgressIndicator(color=Red) }
+                        else if (filtered.isEmpty()) item { Notice("No tracks found in the public audio feed. The live site's actual music API/feed needs to be mapped for full catalogue integration.") }
+                        else items(filtered, key={it.id}) { t -> SongRow(t,t.id in favorites,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
                     } else if (tab == "Videos") {
-                        item { SectionHeading("Music Videos", "Official DJ Rahat videos on YouTube") }
-                        items(videos) { video -> VideoRow(video) { openYoutube(context, video.youtubeId) } }
-                    } else {
-                        item { SectionHeading("Your Favourites", "Saved on this screen while the app is open") }
-                        val saved = tracks.filter { favorites.contains(it.id) }
-                        if (saved.isEmpty()) item { EmptyNotice("Tap the heart beside a song to add it to your favourites.") }
-                        else items(saved, key = { it.id }) { track -> TrackRow(track, true, { favorites = favorites - track.id }) { playTrack(track, tracks, player); selectedTrack = track } }
-                    }
-                }
-                if (selectedTrack != null) {
-                    Surface(color = Color(0xFF1B1B1B), shadowElevation = 8.dp) {
-                        Row(Modifier.fillMaxWidth().clickable { if (isPlaying) player.pause() else player.play() }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(40.dp).background(Red, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Color.White) }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(selectedTrack!!.title, color = Color.White, maxLines = 1, fontWeight = FontWeight.SemiBold)
-                                Text("DJ Rahat", color = Muted, fontSize = 11.sp)
+                        item { Heading("Music videos", "Official DJ Rahat video channel") }
+                        item {
+                            Surface(color=Panel, shape=RoundedCornerShape(18.dp), modifier=Modifier.fillMaxWidth().clickable { open(ctx,YOUTUBE) }) {
+                                Column(Modifier.padding(20.dp)) {
+                                    Icon(Icons.Default.PlayCircleFilled,null,tint=Red,modifier=Modifier.size(46.dp))
+                                    Text("DJ Rahat on YouTube",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                                    Text("Open official videos, remixes and music releases.",color=Muted,fontSize=12.sp)
+                                    Button(onClick={open(ctx,YOUTUBE)},colors=ButtonDefaults.buttonColors(containerColor=Red)) { Text("Browse videos") }
+                                }
                             }
-                            IconButton(onClick = { if (isPlaying) player.pause() else player.play() }) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Red) }
-                            IconButton(onClick = { player.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, null, tint = Color.White) }
                         }
+                        item { Notice("The video page is linked to the official channel. For an in-app video catalogue and player, the website's actual video list or an authorized YouTube Data API feed must be connected.") }
+                    } else {
+                        item { Heading("Your library", "Favourites saved on this device") }
+                        val saved = tracks.filter { it.id in favorites }
+                        if (saved.isEmpty()) item { Notice("Tap the heart beside a song to save it here.") }
+                        else items(saved,key={it.id}) { t -> SongRow(t,true,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
                     }
                 }
+                if (selected != null) MiniPlayer(selected!!,playing,{showPlayer=true},{if(playing)controller?.pause() else controller?.play()},{controller?.seekToNextMediaItem()})
+            }
+        }
+        if (showPlayer && selected != null) PlayerSheet(selected!!,controller,playing,selected!!.id in favorites,{favorites=changeFavorite(ctx,selected!!.id,favorites)},{showPlayer=false})
+    }
+}
+
+private fun play(t:Track, all:List<Track>, c:MediaController?) {
+    val p=c ?: return
+    val index=all.indexOfFirst { it.id==t.id }.coerceAtLeast(0)
+    p.setMediaItems(all.map { MediaItem.Builder().setMediaId(it.id.toString()).setUri(it.url).build() },index,0L)
+    p.prepare(); p.play()
+}
+private fun readFavorites(c:Context)=c.getSharedPreferences("djrahat",Context.MODE_PRIVATE).getStringSet("favorites",emptySet())?.mapNotNull{it.toIntOrNull()}?.toSet()?:emptySet()
+private fun changeFavorite(c:Context,id:Int,current:Set<Int>):Set<Int> {
+    val next=if(id in current) current-id else current+id
+    c.getSharedPreferences("djrahat",Context.MODE_PRIVATE).edit().putStringSet("favorites",next.map{it.toString()}.toSet()).apply()
+    return next
+}
+private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))
+
+@Composable private fun Heading(title:String,sub:String) { Column { Text(title,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold); Text(sub,color=Muted,fontSize=11.sp) } }
+@Composable private fun Tile(title:String,icon:androidx.compose.ui.graphics.vector.ImageVector,modifier:Modifier,onClick:()->Unit) {
+    Surface(modifier.height(105.dp).clickable(onClick=onClick),color=Panel,shape=RoundedCornerShape(16.dp)) { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.SpaceBetween) { Icon(icon,null,tint=Red,modifier=Modifier.size(25.dp)); Text(title,color=Color.White,fontWeight=FontWeight.Bold) } }
+}
+@Composable private fun SongRow(t:Track,fav:Boolean,onFav:()->Unit,onPlay:()->Unit) {
+    Surface(color=Panel,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(9.dp),verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFF9B1420),Color(0xFF351014))),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.MusicNote,null,tint=Color.White) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=13.sp); Text(t.artist,color=Muted,fontSize=11.sp) }
+            IconButton(onClick=onFav) { Icon(if(fav)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=Red) }
+            IconButton(onClick=onPlay) { Icon(Icons.Default.PlayCircleFilled,null,tint=Red,modifier=Modifier.size(29.dp)) }
+        }
+    }
+}
+@Composable private fun MiniPlayer(t:Track,playing:Boolean,onOpen:()->Unit,onToggle:()->Unit,onNext:()->Unit) {
+    Surface(color=Color(0xFF241316),shadowElevation=8.dp) {
+        Row(Modifier.fillMaxWidth().clickable(onClick=onOpen).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+            Icon(Icons.Default.Album,null,tint=Red,modifier=Modifier.size(35.dp)); Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,maxLines=1,fontSize=12.sp,fontWeight=FontWeight.SemiBold); Text("DJ Rahat",color=Muted,fontSize=10.sp) }
+            IconButton(onClick=onToggle) { Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White) }
+            IconButton(onClick=onNext) { Icon(Icons.Default.SkipNext,null,tint=Color.White) }
+        }
+    }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun PlayerSheet(t:Track,c:MediaController?,playing:Boolean,fav:Boolean,onFav:()->Unit,onClose:()->Unit) {
+    ModalBottomSheet(onDismissRequest=onClose,containerColor=Color(0xFF171111)) {
+        var pos by remember { mutableFloatStateOf(0f) }; var dur by remember { mutableFloatStateOf(1f) }
+        LaunchedEffect(c,playing) { while(true) { c?.let { dur=it.duration.coerceAtLeast(1L).toFloat(); pos=it.currentPosition.toFloat().coerceIn(0f,dur) }; delay(500) } }
+        Column(Modifier.fillMaxWidth().padding(horizontal=24.dp).padding(bottom=32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Text("NOW PLAYING",color=Red,fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.linearGradient(listOf(Color(0xFF9B1420),Color(0xFF270B10),Color(0xFF171111))),RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.Headphones,null,tint=Color.White,modifier=Modifier.size(100.dp)) }
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold); Text(t.artist,color=Muted) }; IconButton(onClick=onFav) { Icon(if(fav)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=Red) } }
+            Slider(value=pos,valueRange=0f..dur,onValueChange={pos=it},onValueChangeFinished={c?.seekTo(pos.toLong())},colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(time(pos.toLong()),color=Muted,fontSize=10.sp); Text(time(dur.toLong()),color=Muted,fontSize=10.sp) }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick={c?.shuffleModeEnabled=!(c?.shuffleModeEnabled?:false)}) { Icon(Icons.Default.Shuffle,null,tint=Color.White) }
+                IconButton(onClick={c?.seekToPreviousMediaItem()}) { Icon(Icons.Default.SkipPrevious,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
+                FilledIconButton(onClick={if(playing)c?.pause() else c?.play()},modifier=Modifier.size(66.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Red)) { Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
+                IconButton(onClick={c?.seekToNextMediaItem()}) { Icon(Icons.Default.SkipNext,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
+                IconButton(onClick={c?.repeatMode=if(c?.repeatMode==Player.REPEAT_MODE_ONE)Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE}) { Icon(Icons.Default.Repeat,null,tint=Color.White) }
             }
         }
     }
 }
-
-private fun playTrack(track: Track, tracks: List<Track>, player: ExoPlayer) {
-    val index = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-    player.setMediaItems(tracks.map { MediaItem.fromUri(it.url) }, index, 0L)
-    player.prepare()
-    player.play()
-}
-
-private fun openYoutube(context: android.content.Context, id: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id"))
-    context.startActivity(intent)
-}
-
-@Composable
-private fun SectionHeading(title: String, subtitle: String) {
-    Column {
-        Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(subtitle, color = Muted, fontSize = 11.sp)
+private fun time(ms:Long):String { val s=(ms.coerceAtLeast(0)/1000).toInt(); return "%d:%02d".format(s/60,s%60) }
+@Composable private fun LinkRow(title:String,sub:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit) {
+    Surface(color=Panel,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth().clickable(onClick=onClick)) {
+        Row(Modifier.padding(15.dp),verticalAlignment=Alignment.CenterVertically) { Icon(icon,null,tint=Red,modifier=Modifier.size(26.dp)); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title,color=Color.White,fontWeight=FontWeight.SemiBold); Text(sub,color=Muted,fontSize=11.sp) }; Icon(Icons.Default.ChevronRight,null,tint=Muted) }
     }
 }
-
-@Composable
-private fun HomeTile(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Surface(modifier = modifier.height(94.dp).clickable(onClick = onClick), color = Card, shape = RoundedCornerShape(15.dp)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Icon(icon, null, tint = Red)
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun TrackRow(track: Track, favorite: Boolean, onFavorite: () -> Unit, onPlay: () -> Unit) {
-    Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).background(Color(0xFF421016), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Red) }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                Text(track.artist, color = Muted, fontSize = 11.sp)
-            }
-            IconButton(onClick = onFavorite) { Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = Red) }
-            IconButton(onClick = onPlay) { Icon(Icons.Default.PlayCircle, null, tint = Red) }
-        }
-    }
-}
-
-@Composable
-private fun VideoRow(video: Video, onClick: () -> Unit) {
-    Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 86.dp, height = 58.dp).background(Color(0xFF401017), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.PlayCircle, null, tint = Red, modifier = Modifier.size(34.dp)) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(video.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                Text(video.subtitle, color = Muted, fontSize = 11.sp)
-            }
-            Icon(Icons.Default.OpenInNew, null, tint = Red)
-        }
-    }
-}
-
-@Composable
-private fun EmptyNotice(text: String) {
-    Surface(color = Card, shape = RoundedCornerShape(14.dp)) {
-        Text(text, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
-    }
-}
+@Composable private fun Notice(text:String) { Surface(color=Panel,shape=RoundedCornerShape(14.dp)) { Text(text,color=Muted,fontSize=12.sp,modifier=Modifier.padding(16.dp)) } }
