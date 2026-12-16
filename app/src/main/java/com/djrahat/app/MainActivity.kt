@@ -583,6 +583,8 @@ private fun AboutArtistSection() {
         LinkRow("Apple Music", "DJ Rahat artist catalogue", Icons.Default.LibraryMusic) { open(context, "https://music.apple.com/us/artist/dj-rahat/584667214") }
         LinkRow("Deezer", "DJ Rahat artist catalogue", Icons.Default.GraphicEq) { open(context, "https://www.deezer.com/us/artist/4243713") }
         LinkRow("Amazon Music", "DJ Rahat artist page", Icons.Default.Headphones) { open(context, "https://music.amazon.com/artists/B00ALL03O6") }
+        LinkRow("Press: DJ Rahat with Stars", "The Independent • 2016 album feature", Icons.Default.Article) { open(context, "https://theindependentbd.com/home/printnews/60676") }
+        LinkRow("Press: Guru Go folk fusion", "Dhaka Tribune • 2014 album feature", Icons.Default.Newspaper) { open(context, "https://www.dhakatribune.com/amp/bangladesh/bangladesh-others/89760/shafi-mondol%E2%80%99s-guru-go-his-first-electronic-fusion") }
         LinkRow("Business enquiries", "djrahatinfo@gmail.com", Icons.Default.Email) { open(context, "mailto:djrahatinfo@gmail.com") }
 
         Text(
