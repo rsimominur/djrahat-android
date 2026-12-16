@@ -86,7 +86,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
             val detail = try {
                 connection.errorStream?.bufferedReader()?.use { it.readText() }?.take(220)
             } catch (_: Exception) { null }
-            return@withContext TrackLoadResult(emptyList(), "Music server error ($code). \${detail.orEmpty()}")
+            return@withContext TrackLoadResult(emptyList(), "Music server error ($code). ${detail.orEmpty()}")
         }
         val json = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
         val result = buildList {
@@ -94,7 +94,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
                 val o = json.getJSONObject(i)
                 val audioUrl = o.optString("audio_url")
                 if (audioUrl.startsWith("https://")) {
-                    val title = o.optString("title").ifBlank { "DJ Rahat Track \${i + 1}" }
+                    val title = o.optString("title").ifBlank { "DJ Rahat Track ${i + 1}" }
                     val artist = o.optString("artist").ifBlank { "DJ Rahat" }
                     add(Track(o.optInt("id", i + 1), title, audioUrl, artist))
                 }
@@ -102,7 +102,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         }
         TrackLoadResult(result, if (result.isEmpty()) "No active songs were returned by the music catalogue." else null)
     } catch (e: Exception) {
-        TrackLoadResult(emptyList(), "Could not connect to the music server: \${e.localizedMessage ?: e.javaClass.simpleName}")
+        TrackLoadResult(emptyList(), "Could not connect to the music server: ${e.localizedMessage ?: e.javaClass.simpleName}")
     } finally {
         connection?.disconnect()
     }
