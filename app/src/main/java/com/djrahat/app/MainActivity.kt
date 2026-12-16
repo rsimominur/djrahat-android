@@ -820,10 +820,59 @@ private fun SpotifyArtistPlayer() {
 }
 
 @Composable
-private fun YoutubePlaylistPlayer() {
+private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        color=if (selected) Color(0xFF301116) else Panel,
+        shape=RoundedCornerShape(15.dp),
+        modifier=Modifier.fillMaxWidth().clickable(onClick=onClick)
+    ) {
+        Row(Modifier.padding(9.dp), verticalAlignment=Alignment.CenterVertically) {
+            AsyncImage(
+                model=video.thumbnail,
+                contentDescription=video.title,
+                contentScale=ContentScale.Crop,
+                modifier=Modifier.size(width=118.dp, height=72.dp).clip(RoundedCornerShape(10.dp))
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                Text(video.title, color=Color.White, fontSize=12.sp, fontWeight=FontWeight.SemiBold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                Text(video.published.ifBlank { "DJ Rahat • Official video" }, color=Muted, fontSize=10.sp)
+                Text(if (selected) "NOW SELECTED" else "TAP TO PLAY", color=if (selected) Red else Muted, fontSize=8.sp, letterSpacing=1.sp, fontWeight=FontWeight.Bold)
+            }
+            Icon(Icons.Default.PlayCircleFilled, null, tint=Red, modifier=Modifier.size(27.dp))
+        }
+    }
+}
+
+@Composable
+private fun YoutubeVideoPlayer(video: ArtistVideo) {
+    val html = remember(video.id) {
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+          <meta name="referrer" content="origin">
+          <style>
+            html,body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#080808; }
+            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+          </style>
+        </head>
+        <body>
+          <iframe
+            src="https://www.youtube.com/embed/\${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
+            title="DJ Rahat official music video"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share"
+            allowfullscreen>
+          </iframe>
+        </body>
+        </html>
+        """.trimIndent()
+    }
     AndroidView(
-        modifier = Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(16.dp)),
-        factory = { context ->
+        modifier=Modifier.fillMaxWidth().height(238.dp).clip(RoundedCornerShape(18.dp)),
+        factory={ context ->
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
@@ -831,9 +880,8 @@ private fun YoutubePlaylistPlayer() {
                 settings.loadsImagesAutomatically = true
                 settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.setSupportMultipleWindows(true)
-                settings.mediaPlaybackRequiresUserGesture = false
+                settings.mediaPlaybackRequiresUserGesture = true
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.userAgentString = settings.userAgentString.replace("; wv", "")
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -876,9 +924,16 @@ private fun YoutubePlaylistPlayer() {
                 }
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                loadUrl("https://www.youtube.com/embed/videoseries?list=UUY03B6EnoJv9lDUq-Z-JLtg&playsinline=1&rel=0")
+                // YouTube requires a non-empty Referer for embedded players (Error 153).
+                // loadDataWithBaseURL supplies the Referer from the official artist website.
+                loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
             }
         },
-        update = { }
+        update={ view ->
+            if (view.tag != video.id) {
+                view.tag = video.id
+                view.loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
+            }
+        }
     )
 }
