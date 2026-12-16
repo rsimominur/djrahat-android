@@ -23,6 +23,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -333,7 +335,7 @@ private fun TrackArtwork(track: Track, modifier: Modifier = Modifier) {
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(colors))) {
         if (!track.coverUrl.isNullOrBlank()) {
-            AsyncImage(model=track.coverUrl, contentDescription="\${track.title} cover", contentScale=ContentScale.Crop, modifier=Modifier.fillMaxSize())
+            AsyncImage(model=track.coverUrl, contentDescription="${track.title} cover", contentScale=ContentScale.Crop, modifier=Modifier.fillMaxSize())
         } else {
             Box(Modifier.align(Alignment.TopEnd).offset(x=18.dp,y=(-18).dp).size(68.dp).background(Color.White.copy(alpha=.10f),CircleShape))
             Box(Modifier.align(Alignment.BottomStart).offset(x=(-20).dp,y=20.dp).size(74.dp).background(Color.Black.copy(alpha=.20f),CircleShape))
@@ -424,7 +426,26 @@ private fun EqualizerSheet(onClose: () -> Unit) {
                 var virtualizer by remember { mutableFloatStateOf(effects.virtualizerPercent.toFloat()) }
                 var reverb by remember { mutableStateOf(effects.reverbEnabled) }
                 var levels by remember { mutableStateOf((0 until effects.bandCount).map { effects.getBandLevelDb(it) }) }
-                Text("BASS BOOST  •  \${bass.toInt()}%", color=Color.White, fontWeight=FontWeight.SemiBold)
+                Text("SOUND PRESETS", color=Color.White, fontWeight=FontWeight.Bold)
+                var selectedPreset by remember { mutableStateOf("Flat") }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    listOf("Flat", "Bass", "Pop", "Rock", "Jazz", "Dance").forEach { name ->
+                        FilterChip(
+                            selected = selectedPreset == name,
+                            onClick = {
+                                selectedPreset = name
+                                effects.applyPreset(name)
+                                levels = (0 until effects.bandCount).map { effects.getBandLevelDb(it) }
+                                bass = effects.bassPercent.toFloat()
+                                virtualizer = effects.virtualizerPercent.toFloat()
+                                reverb = effects.reverbEnabled
+                            },
+                            label = { Text(name) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor=Red, selectedLabelColor=Color.White, labelColor=Muted)
+                        )
+                    }
+                }
+                Text("BASS BOOST  •  ${bass.toInt()}%", color=Color.White, fontWeight=FontWeight.SemiBold)
                 Slider(value=bass, onValueChange={bass=it; effects.setBassPercent(it.toInt())}, valueRange=0f..100f, colors=SliderDefaults.colors(thumbColor=Red, activeTrackColor=Red))
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text("EQUALIZER", color=Color.White, fontWeight=FontWeight.Bold, modifier=Modifier.weight(1f))
@@ -434,14 +455,14 @@ private fun EqualizerSheet(onClose: () -> Unit) {
                     Column {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
                             Text(effects.bandLabel(band), color=Muted, fontSize=11.sp)
-                            Text("\${levels[band]} dB", color=Color.White, fontSize=11.sp)
+                            Text("${levels[band]} dB", color=Color.White, fontSize=11.sp)
                         }
                         Slider(value=levels[band].toFloat(), valueRange=effects.minBandDb.toFloat()..effects.maxBandDb.toFloat(), onValueChange={ value ->
                             val updated=levels.toMutableList(); updated[band]=value.toInt(); levels=updated; effects.setBandLevelDb(band,value.toInt())
                         }, colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
                     }
                 }
-                Text("STEREO / 3D VIRTUALIZER  •  \${virtualizer.toInt()}%", color=Color.White, fontWeight=FontWeight.SemiBold)
+                Text("STEREO / 3D VIRTUALIZER  •  ${virtualizer.toInt()}%", color=Color.White, fontWeight=FontWeight.SemiBold)
                 Slider(value=virtualizer,onValueChange={virtualizer=it;effects.setVirtualizerPercent(it.toInt())},valueRange=0f..100f,colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -492,6 +513,7 @@ private fun EqualizerSheet(onClose: () -> Unit) {
             TrackArtwork(t, Modifier.fillMaxWidth().aspectRatio(1f))
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment=Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold); Text(t.artist,color=Muted) }; IconButton(onClick=onFav) { Icon(if(fav)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=Red) } }
+            BeatPulse(playing, Modifier.fillMaxWidth().height(28.dp))
             Slider(value=pos,valueRange=0f..dur,onValueChange={pos=it},onValueChangeFinished={c?.seekTo(pos.toLong())},colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(time(pos.toLong()),color=Muted,fontSize=10.sp); Text(time(dur.toLong()),color=Muted,fontSize=10.sp) }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
