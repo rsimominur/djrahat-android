@@ -160,7 +160,7 @@ fun DJRahatApp() {
     MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
         Scaffold(containerColor = Bg, bottomBar = {
             NavigationBar(containerColor = Color(0xFF101010)) {
-                listOf("Home" to Icons.Default.Home, "Music" to Icons.Default.MusicNote, "Videos" to Icons.Default.VideoLibrary, "Library" to Icons.Default.Favorite).forEach { (name, icon) ->
+                listOf("Home" to Icons.Default.Home, "Music" to Icons.Default.MusicNote, "Videos" to Icons.Default.VideoLibrary, "Library" to Icons.Default.Favorite, "About" to Icons.Default.Person).forEach { (name, icon) ->
                     NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = { Icon(icon, null) }, label = { Text(name) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Red, selectedTextColor = Color.White, indicatorColor = Red.copy(alpha=.18f), unselectedIconColor = Muted, unselectedTextColor = Muted))
                 }
@@ -251,6 +251,7 @@ fun DJRahatApp() {
                         } }
                         if (loading) item { LinearProgressIndicator(color = Red, modifier = Modifier.fillMaxWidth()) }
                         else item { Text("${tracks.size} songs available", color = Muted, fontSize = 11.sp) }
+                        item { LinkRow("About DJ Rahat", "Biography, career, albums and official profiles", Icons.Default.Person) { tab = "About" } }
                         item { LinkRow("DJ Rahat website", "Artist news and updates", Icons.Default.Language) { open(ctx, SITE) } }
                     } else if (tab == "Music") {
                         item { Heading("All Songs", "One library • Search and play") }
@@ -273,6 +274,8 @@ fun DJRahatApp() {
                             }
                         }
                         item { Text("Videos are streamed from YouTube's official embedded player. Playback and availability follow YouTube's settings and policies.", color=Muted, fontSize=11.sp) }
+                    } else if (tab == "About") {
+                        item { AboutArtistSection() }
                     } else {
                         item { Heading("Your library", "Favourites saved on this device") }
                         val saved = tracks.filter { it.id in favorites }
@@ -474,6 +477,136 @@ private fun EqualizerSheet(onClose: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+
+@Composable
+private fun AboutArtistSection() {
+    val context = LocalContext.current
+    Column(verticalArrangement=Arrangement.spacedBy(15.dp)) {
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text("ARTIST PROFILE", color=Red, fontSize=10.sp, fontWeight=FontWeight.Bold, letterSpacing=2.sp)
+            Text("About DJ Rahat", color=Color.White, fontSize=26.sp, fontWeight=FontWeight.Black)
+            Text("The artist behind the beats", color=Muted, fontSize=12.sp)
+        }
+
+        Surface(color=Panel, shape=RoundedCornerShape(22.dp), modifier=Modifier.fillMaxWidth()) {
+            Column {
+                AsyncImage(
+                    model=R.drawable.djrahat_portrait,
+                    contentDescription="DJ Rahat portrait",
+                    contentScale=ContentScale.Crop,
+                    modifier=Modifier.fillMaxWidth().height(225.dp)
+                )
+                Column(Modifier.padding(18.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("DJ RAHAT", color=Color.White, fontSize=23.sp, fontWeight=FontWeight.Black, letterSpacing=1.sp)
+                    Text("Bangladeshi DJ • Music Producer • Musician", color=Red, fontSize=11.sp, fontWeight=FontWeight.SemiBold)
+                    Text(
+                        "DJ Rahat is a Bangladeshi DJ and music producer known for bringing electronic dance music together with Bangla music and folk influences. His artist channel describes a career spanning more than two decades, with performances for audiences in countries around the world.",
+                        color=Color(0xFFE6E0E0), fontSize=13.sp, lineHeight=20.sp
+                    )
+                    Text(
+                        "His projects move between energetic house and EDM sounds and reworked Bangla folk melodies. Collaborations with established Bangladeshi singers and musicians have been an important part of his recorded work.",
+                        color=Color(0xFFE6E0E0), fontSize=13.sp, lineHeight=20.sp
+                    )
+                }
+            }
+        }
+
+        Text("CAREER AT A GLANCE", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
+        Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            ArtistStat("20+ YEARS", "Music career", Modifier.weight(1f))
+            ArtistStat("10+ COUNTRIES", "Global performances", Modifier.weight(1f))
+            ArtistStat("1M+", "YouTube milestone", Modifier.weight(1f))
+        }
+
+        Text("ARTIST INFORMATION", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
+        Surface(color=Panel, shape=RoundedCornerShape(16.dp), modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                ArtistInfoRow("Professional name", "DJ Rahat")
+                ArtistInfoRow("Birth name", "Rahat Hayat")
+                ArtistInfoRow("Origin", "Pabna, Bangladesh")
+                ArtistInfoRow("Profession", "DJ, Musician, Music Producer")
+                ArtistInfoRow("Genres", "House • Electro House • Big Room House • EDM")
+                ArtistInfoRow("Active since", "2004")
+            }
+        }
+
+        Text("SELECTED DISCOGRAPHY", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
+        Surface(color=Panel, shape=RoundedCornerShape(16.dp), modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement=Arrangement.spacedBy(0.dp)) {
+                listOf(
+                    "Lampor Alo" to "2006",
+                    "Ashar Srabon" to "2007",
+                    "After 190 Days" to "2008",
+                    "Flashback" to "2009",
+                    "All Time" to "2012",
+                    "Guru Go" to "2014",
+                    "DJ Rahat with Stars" to "2016",
+                    "DJ Rahat Hits" to "2016",
+                    "DJ Rahat feat. Oyshee (Mishe Geso)" to "2017"
+                ).forEachIndexed { index, album ->
+                    Row(Modifier.fillMaxWidth().padding(vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF351014)), contentAlignment=Alignment.Center) {
+                            Icon(Icons.Default.Album, null, tint=Red, modifier=Modifier.size(19.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Text(album.first, color=Color.White, fontSize=12.sp, fontWeight=FontWeight.SemiBold, modifier=Modifier.weight(1f))
+                        Text(album.second, color=Muted, fontSize=11.sp)
+                    }
+                    if (index != 8) HorizontalDivider(color=Color.White.copy(alpha=.07f))
+                }
+            }
+        }
+
+        Text("MUSIC COLLABORATIONS", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
+        Surface(color=Panel, shape=RoundedCornerShape(16.dp), modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text("Selected collaborators", color=Red, fontSize=10.sp, fontWeight=FontWeight.Bold, letterSpacing=1.sp)
+                Text(
+                    "Nancy • Bappa Mazumder • Partha Barua • Dilruba Khan • Kumar Bishwajit • Fahmida Nabi • Kona • Oyshee • Baul Shafi Mandal",
+                    color=Color.White, fontSize=13.sp, lineHeight=21.sp
+                )
+                Text(
+                    "The 2014 folk-fusion album Guru Go brought DJ Rahat’s electronic arrangements together with the traditional folk singing of Baul Shafi Mandal.",
+                    color=Muted, fontSize=11.sp, lineHeight=17.sp
+                )
+            }
+        }
+
+        Text("OFFICIAL PROFILES & CONTACT", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
+        LinkRow("Official website", "djrahat.com", Icons.Default.Language) { open(context, SITE) }
+        LinkRow("YouTube Official Artist Channel", "Videos, mixes and releases", Icons.Default.PlayCircle) { open(context, YOUTUBE) }
+        LinkRow("Facebook", "Official artist page", Icons.Default.Facebook) { open(context, "https://www.facebook.com/vdjrahat") }
+        LinkRow("Spotify", "Listen to DJ Rahat", Icons.Default.MusicNote) { open(context, SPOTIFY) }
+        LinkRow("Apple Music", "DJ Rahat artist catalogue", Icons.Default.LibraryMusic) { open(context, "https://music.apple.com/us/artist/dj-rahat/584667214") }
+        LinkRow("Deezer", "DJ Rahat artist catalogue", Icons.Default.GraphicEq) { open(context, "https://www.deezer.com/us/artist/4243713") }
+        LinkRow("Amazon Music", "DJ Rahat artist page", Icons.Default.Headphones) { open(context, "https://music.amazon.com/artists/B00ALL03O6") }
+        LinkRow("Business enquiries", "djrahatinfo@gmail.com", Icons.Default.Email) { open(context, "mailto:djrahatinfo@gmail.com") }
+
+        Text(
+            "Profile information is based on the artist’s public YouTube channel and published music coverage. Discography shown here is a selected list.",
+            color=Muted, fontSize=10.sp, lineHeight=15.sp
+        )
+    }
+}
+
+@Composable
+private fun ArtistStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Surface(color=Panel, shape=RoundedCornerShape(14.dp), modifier=modifier) {
+        Column(Modifier.padding(horizontal=10.dp, vertical=14.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Text(value, color=Red, fontSize=14.sp, fontWeight=FontWeight.Black, maxLines=1)
+            Text(label, color=Muted, fontSize=9.sp, lineHeight=12.sp)
+        }
+    }
+}
+
+@Composable
+private fun ArtistInfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.Top) {
+        Text(label, color=Muted, fontSize=11.sp, modifier=Modifier.weight(.85f))
+        Text(value, color=Color.White, fontSize=11.sp, fontWeight=FontWeight.SemiBold, modifier=Modifier.weight(1.2f))
     }
 }
 
