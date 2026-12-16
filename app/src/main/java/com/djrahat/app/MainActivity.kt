@@ -603,7 +603,7 @@ private fun AboutArtistSection() {
         Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             ArtistStat("20+ YEARS", "Music career", Modifier.weight(1f))
             ArtistStat("10+ COUNTRIES", "Global performances", Modifier.weight(1f))
-            ArtistStat("1M+", "YouTube milestone", Modifier.weight(1f))
+            ArtistStat("1.31M+", "YouTube subscribers", Modifier.weight(1f))
         }
 
         Text("ARTIST INFORMATION", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
@@ -612,6 +612,7 @@ private fun AboutArtistSection() {
                 ArtistInfoRow("Professional name", "DJ Rahat")
                 ArtistInfoRow("Birth name", "Rahat Hayat")
                 ArtistInfoRow("Origin", "Pabna, Bangladesh")
+                ArtistInfoRow("Birthday", "October 23")
                 ArtistInfoRow("Profession", "DJ, Musician, Music Producer")
                 ArtistInfoRow("Genres", "House • Electro House • Big Room House • EDM")
                 ArtistInfoRow("Active since", "2004")
@@ -676,6 +677,10 @@ private fun AboutArtistSection() {
         LinkRow("Official website", "djrahat.com", Icons.Default.Language) { open(context, SITE) }
         LinkRow("YouTube Official Artist Channel", "Videos, mixes and releases", Icons.Default.PlayCircle) { open(context, YOUTUBE) }
         LinkRow("Facebook", "Official artist page", Icons.Default.Facebook) { open(context, "https://www.facebook.com/vdjrahat") }
+        LinkRow("Instagram", "@vdjrahat", Icons.Default.CameraAlt) { open(context, "https://www.instagram.com/vdjrahat/") }
+        LinkRow("X / Twitter", "@vdjrahat", Icons.Default.Public) { open(context, "https://twitter.com/vdjrahat") }
+        LinkRow("SoundCloud", "DJ Rahat music profile", Icons.Default.GraphicEq) { open(context, "https://soundcloud.com/vdjrahat") }
+        LinkRow("Wikipedia", "Public artist biography", Icons.Default.MenuBook) { open(context, "https://en.wikipedia.org/wiki/DJ_Rahat") }
         LinkRow("Spotify", "Listen to DJ Rahat", Icons.Default.MusicNote) { open(context, SPOTIFY) }
         LinkRow("Apple Music", "DJ Rahat artist catalogue", Icons.Default.LibraryMusic) { open(context, "https://music.apple.com/us/artist/dj-rahat/584667214") }
         LinkRow("Deezer", "DJ Rahat artist catalogue", Icons.Default.GraphicEq) { open(context, "https://www.deezer.com/us/artist/4243713") }
@@ -747,31 +752,136 @@ private fun ArtistInfoRow(label: String, value: String) {
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun PlayerSheet(t:Track,c:MediaController?,playing:Boolean,fav:Boolean,onFav:()->Unit,onClose:()->Unit,onEffects:()->Unit) {
-    ModalBottomSheet(onDismissRequest=onClose,containerColor=Color(0xFF171111)) {
-        var pos by remember { mutableFloatStateOf(0f) }; var dur by remember { mutableFloatStateOf(1f) }
-        LaunchedEffect(c,playing) { while(true) { c?.let { dur=it.duration.coerceAtLeast(1L).toFloat(); pos=it.currentPosition.toFloat().coerceIn(0f,dur) }; delay(500) } }
-        Column(Modifier.fillMaxWidth().padding(horizontal=24.dp).padding(bottom=32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            Text("NOW PLAYING",color=Red,fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
-            Spacer(Modifier.height(18.dp))
-            TrackArtwork(t, Modifier.fillMaxWidth().aspectRatio(1f))
-            Spacer(Modifier.height(18.dp))
-            Row(verticalAlignment=Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold); Text(t.artist,color=Muted) }; IconButton(onClick=onFav) { Icon(if(fav)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=Red) } }
-            BeatPulse(playing, Modifier.fillMaxWidth().height(28.dp))
-            Slider(value=pos,valueRange=0f..dur,onValueChange={pos=it},onValueChangeFinished={c?.seekTo(pos.toLong())},colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(time(pos.toLong()),color=Muted,fontSize=10.sp); Text(time(dur.toLong()),color=Muted,fontSize=10.sp) }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick={c?.shuffleModeEnabled=!(c?.shuffleModeEnabled?:false)}) { Icon(Icons.Default.Shuffle,null,tint=if(c?.shuffleModeEnabled==true) Red else Color.White) }
-                IconButton(onClick={c?.seekToPreviousMediaItem()}) { Icon(Icons.Default.SkipPrevious,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
-                FilledIconButton(onClick={if(playing)c?.pause() else c?.play()},modifier=Modifier.size(66.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Red)) { Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
-                IconButton(onClick={c?.seekToNextMediaItem()}) { Icon(Icons.Default.SkipNext,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
-                IconButton(onClick={c?.repeatMode=when(c?.repeatMode){Player.REPEAT_MODE_OFF->Player.REPEAT_MODE_ALL;Player.REPEAT_MODE_ALL->Player.REPEAT_MODE_ONE;else->Player.REPEAT_MODE_OFF}}) { Icon(Icons.Default.Repeat,null,tint=if(c?.repeatMode!=Player.REPEAT_MODE_OFF) Red else Color.White) }
+@Composable
+private fun PlayerSheet(t:Track,c:MediaController?,playing:Boolean,fav:Boolean,onFav:()->Unit,onClose:()->Unit,onEffects:()->Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded=true)
+    var pos by remember { mutableFloatStateOf(0f) }
+    var dur by remember { mutableFloatStateOf(1f) }
+    var speed by remember { mutableFloatStateOf(c?.playbackParameters?.speed ?: 1f) }
+    var showSpeed by remember { mutableStateOf(false) }
+    var sleepMinutes by remember { mutableStateOf<Int?>(null) }
+    var sleepMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(c,playing) {
+        while (true) {
+            c?.let {
+                dur=it.duration.takeIf { d -> d > 0L && d != androidx.media3.common.C.TIME_UNSET }?.toFloat() ?: 1f
+                pos=it.currentPosition.toFloat().coerceIn(0f,dur)
+                speed=it.playbackParameters.speed
             }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick=onEffects, modifier=Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Tune, null)
+            delay(450)
+        }
+    }
+    LaunchedEffect(sleepMinutes) {
+        val minutes = sleepMinutes ?: return@LaunchedEffect
+        delay(minutes * 60_000L)
+        c?.pause()
+        sleepMinutes = null
+    }
+
+    ModalBottomSheet(
+        onDismissRequest=onClose,
+        sheetState=sheetState,
+        containerColor=Color(0xFF171111),
+        dragHandle={ BottomSheetDefaults.DragHandle(color=Muted.copy(alpha=.65f)) }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(.94f).verticalScroll(rememberScrollState())
+                .padding(horizontal=22.dp).padding(bottom=30.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.spacedBy(12.dp)
+        ) {
+            Text("NOW PLAYING",color=Red,fontSize=11.sp,letterSpacing=2.4.sp,fontWeight=FontWeight.Black)
+            TrackArtwork(t, Modifier.fillMaxWidth().aspectRatio(1f))
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text(t.title,color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(t.artist,color=Muted,fontSize=14.sp)
+                }
+                IconButton(onClick=onFav) {
+                    Icon(if(fav)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=Red,modifier=Modifier.size(29.dp))
+                }
+            }
+            BeatPulse(playing, Modifier.fillMaxWidth().height(34.dp))
+            Slider(
+                value=pos,valueRange=0f..dur,
+                onValueChange={pos=it},
+                onValueChangeFinished={c?.seekTo(pos.toLong())},
+                colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red,inactiveTrackColor=Color(0xFF514958))
+            )
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Text(time(pos.toLong()),color=Muted,fontSize=11.sp)
+                Text(time(dur.toLong()),color=Muted,fontSize=11.sp)
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick={c?.shuffleModeEnabled=!(c?.shuffleModeEnabled?:false)}) {
+                    Icon(Icons.Default.Shuffle,null,tint=if(c?.shuffleModeEnabled==true)Red else Color.White,modifier=Modifier.size(25.dp))
+                }
+                IconButton(onClick={c?.seekToPreviousMediaItem()}) {
+                    Icon(Icons.Default.SkipPrevious,null,tint=Color.White,modifier=Modifier.size(33.dp))
+                }
+                FilledIconButton(
+                    onClick={if(playing)c?.pause() else c?.play()},
+                    modifier=Modifier.size(76.dp),
+                    colors=IconButtonDefaults.filledIconButtonColors(containerColor=Red)
+                ) {
+                    Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(40.dp))
+                }
+                IconButton(onClick={c?.seekToNextMediaItem()}) {
+                    Icon(Icons.Default.SkipNext,null,tint=Color.White,modifier=Modifier.size(33.dp))
+                }
+                IconButton(onClick={c?.repeatMode=when(c?.repeatMode){Player.REPEAT_MODE_OFF->Player.REPEAT_MODE_ALL;Player.REPEAT_MODE_ALL->Player.REPEAT_MODE_ONE;else->Player.REPEAT_MODE_OFF}}) {
+                    Icon(Icons.Default.Repeat,null,tint=if(c?.repeatMode!=Player.REPEAT_MODE_OFF)Red else Color.White,modifier=Modifier.size(25.dp))
+                }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                Box(Modifier.weight(1f)) {
+                    OutlinedButton(onClick={showSpeed=true},modifier=Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Speed,null,tint=Red)
+                        Spacer(Modifier.width(5.dp))
+                        Text("${"%.2f".format(speed)}x")
+                    }
+                    DropdownMenu(expanded=showSpeed,onDismissRequest={showSpeed=false}) {
+                        listOf(.75f,1f,1.25f,1.5f,1.75f,2f).forEach { value ->
+                            DropdownMenuItem(
+                                text={Text("${value}x")},
+                                onClick={
+                                    speed=value
+                                    c?.setPlaybackParameters(androidx.media3.common.PlaybackParameters(value,1f))
+                                    showSpeed=false
+                                }
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    OutlinedButton(onClick={sleepMenu=true},modifier=Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Bedtime,null,tint=Red)
+                        Spacer(Modifier.width(5.dp))
+                        Text(sleepMinutes?.let { "${it} min" } ?: "Sleep timer")
+                    }
+                    DropdownMenu(expanded=sleepMenu,onDismissRequest={sleepMenu=false}) {
+                        listOf(15,30,45,60,90).forEach { minutes ->
+                            DropdownMenuItem(
+                                text={Text("${minutes} minutes")},
+                                onClick={sleepMinutes=minutes;sleepMenu=false}
+                            )
+                        }
+                        DropdownMenuItem(
+                            text={Text("Cancel timer")},
+                            onClick={sleepMinutes=null;sleepMenu=false}
+                        )
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick=onEffects,
+                modifier=Modifier.fillMaxWidth(),
+                colors=ButtonDefaults.outlinedButtonColors(contentColor=Red)
+            ) {
+                Icon(Icons.Default.Tune,null)
                 Spacer(Modifier.width(8.dp))
-                Text("Equalizer  •  Bass  •  Reverb")
+                Text("DJ RAHAT SOUND LAB  •  EQUALIZER")
             }
         }
     }
