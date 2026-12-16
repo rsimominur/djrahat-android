@@ -182,16 +182,18 @@ fun DJRahatApp() {
                         item { LinkRow("YouTube music videos", "Official video channel", Icons.Default.PlayCircle) { open(ctx, YOUTUBE) } }
                         item { LinkRow("DJ Rahat website", "Artist news and updates", Icons.Default.Language) { open(ctx, SITE) } }
                     } else if (tab == "Music") {
-                        item { Heading("All music", "Search the available website audio catalogue") }
-                        item {
-                            OutlinedTextField(value=query, onValueChange={query=it}, modifier=Modifier.fillMaxWidth(), singleLine=true,
-                                placeholder={Text("Search songs")}, leadingIcon={Icon(Icons.Default.Search,null)},
-                                colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Red, unfocusedBorderColor=Panel, focusedTextColor=Color.White, unfocusedTextColor=Color.White))
+                        item { Heading("DJ Rahat Music", "Official Spotify player • Listen inside the app") }
+                        item { SpotifyArtistPlayer() }
+                        item { LinkRow("Open Spotify artist profile", "Albums, singles and playlists", Icons.Default.GraphicEq) { open(ctx, SPOTIFY) } }
+                        if (tracks.isNotEmpty()) {
+                            item { Heading("Website audio", "Direct MP3 tracks, when available") }
+                            item {
+                                OutlinedTextField(value=query, onValueChange={query=it}, modifier=Modifier.fillMaxWidth(), singleLine=true,
+                                    placeholder={Text("Search website tracks")}, leadingIcon={Icon(Icons.Default.Search,null)},
+                                    colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Red, unfocusedBorderColor=Panel, focusedTextColor=Color.White, unfocusedTextColor=Color.White))
+                            }
+                            items(tracks.filter { it.title.contains(query, true) }, key={it.id}) { t -> SongRow(t,t.id in favorites,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
                         }
-                        val filtered = tracks.filter { it.title.contains(query, true) }
-                        if (loading) item { CircularProgressIndicator(color=Red) }
-                        else if (filtered.isEmpty()) item { Notice("No tracks found in the public audio feed. The live site's actual music API/feed needs to be mapped for full catalogue integration.") }
-                        else items(filtered, key={it.id}) { t -> SongRow(t,t.id in favorites,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
                     } else if (tab == "Videos") {
                         item { Heading("DJ Rahat Videos", "Official YouTube channel • Watch inside the app") }
                         item { YoutubePlaylistPlayer() }
@@ -287,6 +289,40 @@ private fun time(ms:Long):String { val s=(ms.coerceAtLeast(0)/1000).toInt(); ret
 
 
 @Composable
+private fun SpotifyArtistPlayer() {
+    val html = remember {
+        """
+        <!doctype html><html><head>
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+        <style>html,body{margin:0;padding:0;background:#080808;width:100%;min-height:100%;}iframe{display:block;width:100%;height:352px;border:0;border-radius:14px;}</style>
+        </head><body>
+        <iframe src="https://open.spotify.com/embed/artist/6bnSCFBsyoGrUZGgojxnIc?utm_source=generator&theme=0"
+          title="DJ Rahat Spotify artist player"
+          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          loading="eager"></iframe>
+        </body></html>
+        """.trimIndent()
+    }
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().height(370.dp).clip(RoundedCornerShape(16.dp)),
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.databaseEnabled = true
+                settings.loadsImagesAutomatically = true
+                settings.mediaPlaybackRequiresUserGesture = true
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                webViewClient = WebViewClient()
+                webChromeClient = WebChromeClient()
+                setBackgroundColor(android.graphics.Color.rgb(8,8,8))
+                loadDataWithBaseURL("https://open.spotify.com/", html, "text/html", "UTF-8", null)
+            }
+        }
+    )
+}
+
+@Composable
 private fun YoutubePlaylistPlayer() {
     val html = remember {
         """
@@ -320,6 +356,11 @@ private fun YoutubePlaylistPlayer() {
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.databaseEnabled = true
+                settings.loadsImagesAutomatically = true
+                settings.mediaPlaybackRequiresUserGesture = true
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                settings.userAgentString = settings.userAgentString.replace("; wv", "")
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
