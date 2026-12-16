@@ -128,6 +128,7 @@ fun DJRahatApp() {
     var playing by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
     var showEffects by remember { mutableStateOf(false) }
+    var showEffects by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(readFavorites(ctx)) }
 
     val future = remember {
@@ -206,6 +207,35 @@ fun DJRahatApp() {
                                 }
                             }
                         }
+                        if (selected != null) item {
+                            val current = selected!!
+                            HomePlayerCard(
+                                track = current,
+                                controller = controller,
+                                playing = playing,
+                                onPlay = {
+                                    if (controller?.currentMediaItem == null) play(current, tracks, controller)
+                                    else if (playing) controller?.pause() else controller?.play()
+                                },
+                                onPrevious = {
+                                    if ((controller?.mediaItemCount ?: 0) == 0) play(current, tracks, controller)
+                                    else controller?.seekToPreviousMediaItem()
+                                },
+                                onNext = {
+                                    if ((controller?.mediaItemCount ?: 0) == 0) play(current, tracks, controller)
+                                    else controller?.seekToNextMediaItem()
+                                },
+                                onShuffle = { controller?.shuffleModeEnabled = !(controller?.shuffleModeEnabled ?: false) },
+                                onRepeat = {
+                                    controller?.repeatMode = when (controller?.repeatMode) {
+                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                        else -> Player.REPEAT_MODE_OFF
+                                    }
+                                },
+                                onEffects = { showEffects = true }
+                            )
+                        }
                         item { Heading("DJ Rahat Music", "All songs together in one library") }
                         if (tracks.isEmpty() && !loading) item { Notice(libraryError ?: "Your music library is not available right now.") }
                         else items(tracks.take(7), key = { "home-${it.id}" }) { t ->
@@ -252,7 +282,8 @@ fun DJRahatApp() {
                 if (selected != null) MiniPlayer(selected!!,playing,{showPlayer=true},{if (playing) controller?.pause() else if (controller?.currentMediaItem == null) selected?.let { play(it, tracks, controller) } else controller?.play()},{controller?.seekToNextMediaItem()})
             }
         }
-        if (showPlayer && selected != null) PlayerSheet(selected!!,controller,playing,selected!!.id in favorites,{favorites=changeFavorite(ctx,selected!!.id,favorites)},{showPlayer=false})
+        if (showPlayer && selected != null) PlayerSheet(selected!!,controller,playing,selected!!.id in favorites,{favorites=changeFavorite(ctx,selected!!.id,favorites)},{showPlayer=false},{showEffects=true})
+        if (showEffects) EqualizerSheet(onClose={showEffects=false})
     }
 }
 
@@ -309,11 +340,17 @@ private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW
             Slider(value=pos,valueRange=0f..dur,onValueChange={pos=it},onValueChangeFinished={c?.seekTo(pos.toLong())},colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(time(pos.toLong()),color=Muted,fontSize=10.sp); Text(time(dur.toLong()),color=Muted,fontSize=10.sp) }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick={c?.shuffleModeEnabled=!(c?.shuffleModeEnabled?:false)}) { Icon(Icons.Default.Shuffle,null,tint=Color.White) }
+                IconButton(onClick={c?.shuffleModeEnabled=!(c?.shuffleModeEnabled?:false)}) { Icon(Icons.Default.Shuffle,null,tint=if(c?.shuffleModeEnabled==true) Red else Color.White) }
                 IconButton(onClick={c?.seekToPreviousMediaItem()}) { Icon(Icons.Default.SkipPrevious,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
                 FilledIconButton(onClick={if(playing)c?.pause() else c?.play()},modifier=Modifier.size(66.dp),colors=IconButtonDefaults.filledIconButtonColors(containerColor=Red)) { Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
                 IconButton(onClick={c?.seekToNextMediaItem()}) { Icon(Icons.Default.SkipNext,null,tint=Color.White,modifier=Modifier.size(34.dp)) }
-                IconButton(onClick={c?.repeatMode=if(c?.repeatMode==Player.REPEAT_MODE_ONE)Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE}) { Icon(Icons.Default.Repeat,null,tint=Color.White) }
+                IconButton(onClick={c?.repeatMode=when(c?.repeatMode){Player.REPEAT_MODE_OFF->Player.REPEAT_MODE_ALL;Player.REPEAT_MODE_ALL->Player.REPEAT_MODE_ONE;else->Player.REPEAT_MODE_OFF}}) { Icon(Icons.Default.Repeat,null,tint=if(c?.repeatMode!=Player.REPEAT_MODE_OFF) Red else Color.White) }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick=onEffects, modifier=Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Tune, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Equalizer  •  Bass  •  Reverb")
             }
         }
     }
