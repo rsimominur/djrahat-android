@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -132,7 +133,7 @@ fun DJRahatApp() {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AsyncImage(model = R.drawable.djrahat_logo, contentDescription = "DJ Rahat official logo", modifier = Modifier.width(96.dp).height(40.dp))
+                            AsyncImage(model = R.drawable.djrahat_logo, contentDescription = "DJ Rahat official logo", contentScale = ContentScale.Fit, modifier = Modifier.width(132.dp).height(56.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("DJ RAHAT", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
@@ -150,7 +151,7 @@ fun DJRahatApp() {
                                     Text("Listen to DJ Rahat", color = Muted, fontSize = 12.sp)
                                 }
                                 Box(Modifier.size(76.dp).background(Red, CircleShape).padding(2.dp), contentAlignment = Alignment.Center) {
-                                    AsyncImage(model = R.drawable.djrahat_portrait, contentDescription = "DJ Rahat artist portrait", modifier = Modifier.fillMaxSize().clip(CircleShape))
+                                    AsyncImage(model = R.drawable.djrahat_portrait, contentDescription = "DJ Rahat artist portrait", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                                 }
                             }
                         }
