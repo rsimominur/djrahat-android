@@ -133,7 +133,7 @@ fun DJRahatApp() {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AsyncImage(model = R.drawable.djrahat_logo, contentDescription = "DJ Rahat official logo", contentScale = ContentScale.Fit, modifier = Modifier.width(132.dp).height(56.dp))
+                            Box(Modifier.width(132.dp).height(56.dp).background(Color.White, RoundedCornerShape(8.dp)).padding(4.dp), contentAlignment = Alignment.Center) { AsyncImage(model = R.drawable.djrahat_logo, contentDescription = "DJ Rahat official logo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("DJ RAHAT", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
