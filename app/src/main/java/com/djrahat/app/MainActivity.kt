@@ -56,7 +56,7 @@ private const val SITE = "https://djrahat.com/"
 private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
 private const val YOUTUBE = "https://www.youtube.com/@djrahat"
 private const val SUPABASE_URL = "https://vegpurufaspkcdeilnnv.supabase.co"
-private const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlZ3B1cnVmYXNwa2NkZWlsbm52Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwOTI3MjcsImV4cCI6MjA3OTY2ODcyN30.-46t4N26GThk2Bkzz91VsZoNdE3Fvlz4En0tePFX22w
+private const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlZ3B1cnVmYXNwa2NkZWlsbm52Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwOTI3MjcsImV4cCI6MjA3OTY2ODcyN30.-46t4N26GThk2Bkzz91VsZoNdE3Fvlz4En0tePFX22w"
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat")
 
@@ -86,7 +86,7 @@ private suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
                 val o = json.getJSONObject(i)
                 val audioUrl = o.optString("audio_url")
                 if (audioUrl.startsWith("https://")) {
-                    val title = o.optString("title").ifBlank { "DJ Rahat Track \${i + 1}" }
+                    val title = o.optString("title").ifBlank { "DJ Rahat Track ${i + 1}" }
                     val artist = o.optString("artist").ifBlank { "DJ Rahat" }
                     add(Track(o.optInt("id", i + 1), title, audioUrl, artist))
                 }
