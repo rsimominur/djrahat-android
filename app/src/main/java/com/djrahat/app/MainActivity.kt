@@ -88,7 +88,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.2")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.3")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -176,7 +176,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.0.2", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.0.3", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
@@ -533,6 +533,18 @@ private fun AboutArtistSection() {
             }
         }
 
+        Text("CAREER MILESTONES", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
+        Surface(color=Panel, shape=RoundedCornerShape(16.dp), modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp), verticalArrangement=Arrangement.spacedBy(11.dp)) {
+                ArtistMilestone("2007", "Bondhu", "Featured with singer Nancy")
+                ArtistMilestone("2009", "Abhimaner Deyal", "Released with singer Julie")
+                ArtistMilestone("2011 / 2014", "Major sports events", "Reported performances at the Cricket World Cup and ICC World Twenty20")
+                ArtistMilestone("2014", "Guru Go", "Electronic folk-fusion project with Baul Shafi Mandal")
+                ArtistMilestone("2016", "DJ Rahat with Stars", "Album featuring Nancy, Kona, Julie, Konal and Oyshee")
+                ArtistMilestone("2017", "Single with Tanjib Sarowar", "Further artist collaboration")
+            }
+        }
+
         Text("SELECTED DISCOGRAPHY", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
         Surface(color=Panel, shape=RoundedCornerShape(16.dp), modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp), verticalArrangement=Arrangement.spacedBy(0.dp)) {
@@ -585,12 +597,24 @@ private fun AboutArtistSection() {
         LinkRow("Amazon Music", "DJ Rahat artist page", Icons.Default.Headphones) { open(context, "https://music.amazon.com/artists/B00ALL03O6") }
         LinkRow("Press: DJ Rahat with Stars", "The Independent • 2016 album feature", Icons.Default.Article) { open(context, "https://theindependentbd.com/home/printnews/60676") }
         LinkRow("Press: Guru Go folk fusion", "Dhaka Tribune • 2014 album feature", Icons.Default.Newspaper) { open(context, "https://www.dhakatribune.com/amp/bangladesh/bangladesh-others/89760/shafi-mondol%E2%80%99s-guru-go-his-first-electronic-fusion") }
+        LinkRow("Press: DJ education and Garage", "Dhaka Tribune • 2013 feature", Icons.Default.Language) { open(context, "https://www.dhakatribune.com/bangladesh/bangladesh-others/29995/garage-to-celebrate-six-years-anniversary") }
         LinkRow("Business enquiries", "djrahatinfo@gmail.com", Icons.Default.Email) { open(context, "mailto:djrahatinfo@gmail.com") }
 
         Text(
             "Profile information is based on the artist’s public YouTube channel and published music coverage. Discography shown here is a selected list.",
             color=Muted, fontSize=10.sp, lineHeight=15.sp
         )
+    }
+}
+
+@Composable
+private fun ArtistMilestone(year: String, title: String, detail: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.Top) {
+        Text(year, color=Red, fontSize=11.sp, fontWeight=FontWeight.Bold, modifier=Modifier.width(82.dp))
+        Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            Text(title, color=Color.White, fontSize=12.sp, fontWeight=FontWeight.SemiBold)
+            Text(detail, color=Muted, fontSize=10.sp, lineHeight=14.sp)
+        }
     }
 }
 
