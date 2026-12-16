@@ -19,12 +19,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -142,7 +144,7 @@ fun DJRahatApp() {
                     if (tab == "Home") {
                         item {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(model = R.drawable.djrahat_portrait, contentDescription = "DJ Rahat artist portrait", modifier = Modifier.size(104.dp).background(Panel, RoundedCornerShape(18.dp)))
+                                Box(Modifier.size(174.dp).background(Red, CircleShape).padding(3.dp), contentAlignment = Alignment.Center) { AsyncImage(model = R.drawable.djrahat_portrait, contentDescription = "DJ Rahat artist portrait", modifier = Modifier.fillMaxSize().background(Panel, CircleShape).clip(CircleShape)) }
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text("DJ RAHAT", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
