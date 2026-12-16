@@ -144,21 +144,22 @@ fun DJRahatApp() {
                     if (tab == "Home") {
                         item {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(174.dp).background(Red, CircleShape).padding(3.dp), contentAlignment = Alignment.Center) { AsyncImage(model = R.drawable.djrahat_portrait, contentDescription = "DJ Rahat artist portrait", modifier = Modifier.fillMaxSize().background(Panel, CircleShape).clip(CircleShape)) }
-                                Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("DJ RAHAT", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                                    Text("Official artist from Bangladesh", color = Muted, fontSize = 12.sp)
-                                    Text("Music, mixes and videos", color = Red, fontSize = 11.sp)
+                                    Text("GOOD MUSIC. GOOD VIBES.", color = Red, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Welcome back", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                                    Text("Listen to DJ Rahat", color = Muted, fontSize = 12.sp)
+                                }
+                                Box(Modifier.size(76.dp).background(Red, CircleShape).padding(2.dp), contentAlignment = Alignment.Center) {
+                                    AsyncImage(model = R.drawable.djrahat_portrait, contentDescription = "DJ Rahat artist portrait", modifier = Modifier.fillMaxSize().clip(CircleShape))
                                 }
                             }
                         }
                         item {
                             Box(Modifier.fillMaxWidth().height(190.dp).background(Brush.linearGradient(listOf(Color(0xFF9B111E), Color(0xFF430B12), Color(0xFF171111))), RoundedCornerShape(22.dp)).padding(20.dp), contentAlignment = Alignment.BottomStart) {
                                 Column {
-                                    Text("THE OFFICIAL DJ RAHAT EXPERIENCE", color = Color.White.copy(alpha=.8f), fontSize = 10.sp, letterSpacing = 1.sp)
-                                    Text("Turn it up.", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
-                                    Text("Music • Videos • Playlists", color = Color.White, fontSize = 12.sp)
+                                    Text("FEATURED ARTIST • DJ RAHAT", color = Color.White.copy(alpha=.8f), fontSize = 10.sp, letterSpacing = 1.sp)
+                                    Text("Feel the beat.", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                                    Text("Your music, mixes and videos in one place", color = Color.White, fontSize = 12.sp)
                                     Spacer(Modifier.height(10.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = { tab = "Music" }, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Icon(Icons.Default.PlayArrow, null); Text("Listen now") }
@@ -167,12 +168,12 @@ fun DJRahatApp() {
                                 }
                             }
                         }
-                        item { Heading("Discover", "Music and releases from DJ Rahat") }
+                        item { Heading("Your sound", "Pick up where the music starts") }
                         item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Tile("Audio library", Icons.Default.MusicNote, Modifier.weight(1f)) { tab = "Music" }
                             Tile("Music videos", Icons.Default.PlayCircle, Modifier.weight(1f)) { tab = "Videos" }
                         } }
-                        item { Heading("Latest audio", if (loading) "Loading website library…" else "${tracks.size} public audio files found") }
+                        item { Heading("Recently added", if (loading) "Loading DJ Rahat tracks…" else "${tracks.size} tracks available") }
                         if (loading) item { LinearProgressIndicator(color = Red, modifier = Modifier.fillMaxWidth()) }
                         else if (tracks.isEmpty()) item { Notice("No public MP3 attachments were returned by the standard WordPress media endpoint. To display the site's actual catalogue, its existing music feed/API must be connected.") }
                         else items(tracks.take(8), key = { it.id }) { t -> SongRow(t, t.id in favorites, { favorites = changeFavorite(ctx, t.id, favorites) }) { play(t, tracks, controller); selected=t; showPlayer=true } }
