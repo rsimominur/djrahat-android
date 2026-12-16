@@ -53,6 +53,7 @@ private const val SITE = "https://djrahat.com/"
 private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
 private const val YOUTUBE = "https://www.youtube.com/@djrahat"
 private const val ARTIST_PHOTO = "https://rsimominur.github.io/djrahat-android/assets/djrahat-portrait.jpg"
+private const val ARTIST_LOGO = "https://rsimominur.github.io/djrahat-android/assets/djrahat-logo.webp"
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat")
 
@@ -131,7 +132,7 @@ fun DJRahatApp() {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(44.dp).background(Red, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.Headphones, null, tint = Color.White) }
+                            AsyncImage(model = ARTIST_LOGO, contentDescription = "DJ Rahat official logo", modifier = Modifier.width(96.dp).height(40.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("DJ RAHAT", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
