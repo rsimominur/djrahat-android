@@ -52,7 +52,7 @@ private val Muted = Color(0xFFAAA2A2)
 private const val SITE = "https://djrahat.com/"
 private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
 private const val YOUTUBE = "https://www.youtube.com/@djrahat"
-private const val ARTIST_PHOTO = "https://i.scdn.co/image/ab6761610000e5eb70b6528f42170023ac0ed301"
+private const val ARTIST_PHOTO = "https://rsimominur.github.io/djrahat-android/assets/djrahat-portrait.jpg"
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat")
 
