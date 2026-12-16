@@ -171,6 +171,11 @@ fun DJRahatApp() {
                                 }
                             }
                         }
+                        item { Heading("Play DJ Rahat", "Listen here on the Home screen") }
+                        item { SpotifyArtistPlayer() }
+                        item { LinkRow("More music platforms", "Deezer • Apple Music • Amazon Music", Icons.Default.LibraryMusic) {
+                            open(ctx, "https://www.deezer.com/us/artist/4243713")
+                        } }
                         item { Heading("Your sound", "Pick up where the music starts") }
                         item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Tile("Audio library", Icons.Default.MusicNote, Modifier.weight(1f)) { tab = "Music" }
