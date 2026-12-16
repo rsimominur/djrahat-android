@@ -128,7 +128,6 @@ fun DJRahatApp() {
     var playing by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
     var showEffects by remember { mutableStateOf(false) }
-    var showEffects by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(readFavorites(ctx)) }
 
     val future = remember {
@@ -301,6 +300,162 @@ private fun changeFavorite(c:Context,id:Int,current:Set<Int>):Set<Int> {
 }
 private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))
 
+
+@Composable
+private fun BeatPulse(playing: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label="beat-pulse")
+    Row(modifier, horizontalArrangement=Arrangement.spacedBy(3.dp), verticalAlignment=Alignment.CenterVertically) {
+        repeat(18) { index ->
+            val height by transition.animateFloat(
+                initialValue=4f,
+                targetValue=if (playing) (9 + (index * 7 % 20)).toFloat() else 4f,
+                animationSpec=infiniteRepeatable(
+                    animation=tween(durationMillis=320 + (index % 5) * 90, delayMillis=index * 25, easing=FastOutSlowInEasing),
+                    repeatMode=RepeatMode.Reverse
+                ),
+                label="beat-bar-$index"
+            )
+            Box(Modifier.width(4.dp).height(height.dp).background(if (playing) Red else Muted.copy(alpha=.45f), RoundedCornerShape(4.dp)))
+        }
+    }
+}
+
+@Composable
+private fun TrackArtwork(track: Track, modifier: Modifier = Modifier) {
+    val colors = when (Math.floorMod(track.id, 7)) {
+        0 -> listOf(Color(0xFF7F1020), Color(0xFF21080D), Color(0xFFDE3446))
+        1 -> listOf(Color(0xFF063F48), Color(0xFF07191E), Color(0xFF19A3A5))
+        2 -> listOf(Color(0xFF58318C), Color(0xFF1A102C), Color(0xFFB35CBA))
+        3 -> listOf(Color(0xFF8B4A0B), Color(0xFF281509), Color(0xFFE29B36))
+        4 -> listOf(Color(0xFF164A31), Color(0xFF081B13), Color(0xFF43AA72))
+        5 -> listOf(Color(0xFF244B92), Color(0xFF0B1429), Color(0xFF5D91E8))
+        else -> listOf(Color(0xFF713B3B), Color(0xFF1B1010), Color(0xFFD88A64))
+    }
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(colors))) {
+        if (!track.coverUrl.isNullOrBlank()) {
+            AsyncImage(model=track.coverUrl, contentDescription="\${track.title} cover", contentScale=ContentScale.Crop, modifier=Modifier.fillMaxSize())
+        } else {
+            Box(Modifier.align(Alignment.TopEnd).offset(x=18.dp,y=(-18).dp).size(68.dp).background(Color.White.copy(alpha=.10f),CircleShape))
+            Box(Modifier.align(Alignment.BottomStart).offset(x=(-20).dp,y=20.dp).size(74.dp).background(Color.Black.copy(alpha=.20f),CircleShape))
+            Column(Modifier.align(Alignment.Center), horizontalAlignment=Alignment.CenterHorizontally) {
+                Icon(Icons.Default.GraphicEq, null, tint=Color.White.copy(alpha=.95f), modifier=Modifier.size(28.dp))
+                Text("DJ RAHAT", color=Color.White, fontSize=9.sp, letterSpacing=1.4.sp, fontWeight=FontWeight.Black)
+                Text(track.title.take(20).uppercase(), color=Color.White.copy(alpha=.84f), fontSize=7.sp, maxLines=1, overflow=TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePlayerCard(
+    track: Track,
+    controller: MediaController?,
+    playing: Boolean,
+    onPlay: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onShuffle: () -> Unit,
+    onRepeat: () -> Unit,
+    onEffects: () -> Unit
+) {
+    var position by remember { mutableFloatStateOf(0f) }
+    var duration by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(controller, playing, track.id) {
+        while (true) {
+            controller?.let {
+                duration = it.duration.takeIf { d -> d > 0L && d != androidx.media3.common.C.TIME_UNSET }?.toFloat() ?: 1f
+                position = it.currentPosition.toFloat().coerceIn(0f, duration)
+            }
+            delay(450)
+        }
+    }
+    Surface(color=Panel, shape=RoundedCornerShape(22.dp), modifier=Modifier.fillMaxWidth(), shadowElevation=8.dp) {
+        Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("NOW PLAYING", color=Red, fontSize=10.sp, letterSpacing=1.8.sp, fontWeight=FontWeight.Bold, modifier=Modifier.weight(1f))
+                Text(if (playing) "PLAYING" else "PAUSED", color=Muted, fontSize=9.sp, letterSpacing=1.2.sp)
+            }
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                TrackArtwork(track, Modifier.size(100.dp))
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(track.title, color=Color.White, fontSize=17.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                    Text(track.artist, color=Muted, fontSize=12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    BeatPulse(playing, Modifier.height(30.dp))
+                    Text("BEAT VISUALIZER", color=Muted, fontSize=8.sp, letterSpacing=1.3.sp)
+                }
+            }
+            Slider(value=position, valueRange=0f..duration, onValueChange={position=it}, onValueChangeFinished={controller?.seekTo(position.toLong())}, colors=SliderDefaults.colors(thumbColor=Red, activeTrackColor=Red, inactiveTrackColor=Muted.copy(alpha=.25f)))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
+                Text(time(position.toLong()), color=Muted, fontSize=10.sp)
+                Text(time(duration.toLong()), color=Muted, fontSize=10.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceEvenly, verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick=onShuffle) { Icon(Icons.Default.Shuffle, "Shuffle", tint=if (controller?.shuffleModeEnabled==true) Red else Muted) }
+                IconButton(onClick=onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint=Color.White, modifier=Modifier.size(30.dp)) }
+                FilledIconButton(onClick=onPlay, modifier=Modifier.size(58.dp), colors=IconButtonDefaults.filledIconButtonColors(containerColor=Red)) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", tint=Color.White, modifier=Modifier.size(31.dp))
+                }
+                IconButton(onClick=onNext) { Icon(Icons.Default.SkipNext, "Next", tint=Color.White, modifier=Modifier.size(30.dp)) }
+                IconButton(onClick=onRepeat) { Icon(Icons.Default.Repeat, "Repeat", tint=if (controller?.repeatMode!=Player.REPEAT_MODE_OFF) Red else Muted) }
+            }
+            OutlinedButton(onClick=onEffects, modifier=Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Tune, null)
+                Spacer(Modifier.width(8.dp))
+                Text("AUDIO STUDIO  •  EQ  •  BASS  •  REVERB")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EqualizerSheet(onClose: () -> Unit) {
+    val effects = AudioEffectsController.current
+    ModalBottomSheet(onDismissRequest=onClose, containerColor=Color(0xFF171111)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=22.dp).padding(bottom=34.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text("AUDIO STUDIO", color=Color.White, fontSize=20.sp, fontWeight=FontWeight.Black)
+            Text("Sound controls for the currently playing music.", color=Muted, fontSize=12.sp)
+            if (effects == null || !effects.available) {
+                Notice("This device does not expose compatible audio effects for the current playback session.")
+            } else {
+                var bass by remember { mutableFloatStateOf(effects.bassPercent.toFloat()) }
+                var virtualizer by remember { mutableFloatStateOf(effects.virtualizerPercent.toFloat()) }
+                var reverb by remember { mutableStateOf(effects.reverbEnabled) }
+                var levels by remember { mutableStateOf((0 until effects.bandCount).map { effects.getBandLevelDb(it) }) }
+                Text("BASS BOOST  •  \${bass.toInt()}%", color=Color.White, fontWeight=FontWeight.SemiBold)
+                Slider(value=bass, onValueChange={bass=it; effects.setBassPercent(it.toInt())}, valueRange=0f..100f, colors=SliderDefaults.colors(thumbColor=Red, activeTrackColor=Red))
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("EQUALIZER", color=Color.White, fontWeight=FontWeight.Bold, modifier=Modifier.weight(1f))
+                    TextButton(onClick={ effects.reset(); levels=(0 until effects.bandCount).map { effects.getBandLevelDb(it) }; bass=0f; virtualizer=0f; reverb=false }) { Text("RESET", color=Red) }
+                }
+                for (band in 0 until effects.bandCount) {
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
+                            Text(effects.bandLabel(band), color=Muted, fontSize=11.sp)
+                            Text("\${levels[band]} dB", color=Color.White, fontSize=11.sp)
+                        }
+                        Slider(value=levels[band].toFloat(), valueRange=effects.minBandDb.toFloat()..effects.maxBandDb.toFloat(), onValueChange={ value ->
+                            val updated=levels.toMutableList(); updated[band]=value.toInt(); levels=updated; effects.setBandLevelDb(band,value.toInt())
+                        }, colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
+                    }
+                }
+                Text("STEREO / 3D VIRTUALIZER  •  \${virtualizer.toInt()}%", color=Color.White, fontWeight=FontWeight.SemiBold)
+                Slider(value=virtualizer,onValueChange={virtualizer=it;effects.setVirtualizerPercent(it.toInt())},valueRange=0f..100f,colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("ROOM / REVERB", color=Color.White, fontWeight=FontWeight.SemiBold)
+                        Text("Adds room-style ambience", color=Muted, fontSize=10.sp)
+                    }
+                    Switch(checked=reverb, onCheckedChange={ reverb=it; effects.setReverb(it) }, colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Red))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
 @Composable private fun Heading(title:String,sub:String) { Column { Text(title,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold); Text(sub,color=Muted,fontSize=11.sp) } }
 @Composable private fun Tile(title:String,icon:androidx.compose.ui.graphics.vector.ImageVector,modifier:Modifier,onClick:()->Unit) {
     Surface(modifier.height(105.dp).clickable(onClick=onClick),color=Panel,shape=RoundedCornerShape(16.dp)) { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.SpaceBetween) { Icon(icon,null,tint=Red,modifier=Modifier.size(25.dp)); Text(title,color=Color.White,fontWeight=FontWeight.Bold) } }
@@ -327,7 +482,7 @@ private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun PlayerSheet(t:Track,c:MediaController?,playing:Boolean,fav:Boolean,onFav:()->Unit,onClose:()->Unit) {
+@Composable private fun PlayerSheet(t:Track,c:MediaController?,playing:Boolean,fav:Boolean,onFav:()->Unit,onClose:()->Unit,onEffects:()->Unit) {
     ModalBottomSheet(onDismissRequest=onClose,containerColor=Color(0xFF171111)) {
         var pos by remember { mutableFloatStateOf(0f) }; var dur by remember { mutableFloatStateOf(1f) }
         LaunchedEffect(c,playing) { while(true) { c?.let { dur=it.duration.coerceAtLeast(1L).toFloat(); pos=it.currentPosition.toFloat().coerceIn(0f,dur) }; delay(500) } }
