@@ -4,7 +4,8 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
-import androidx.media3.common.AudioListener
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -110,6 +111,7 @@ object AudioEffectsController {
     }
 }
 
+@OptIn(UnstableApi::class)
 class MusicPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
@@ -118,7 +120,7 @@ class MusicPlaybackService : MediaSessionService() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build()
         exoPlayer = player
-        player.addAudioListener(object : AudioListener {
+        player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 AudioEffectsController.attach(audioSessionId)
             }
