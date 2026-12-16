@@ -133,11 +133,13 @@ fun DJRahatApp() {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(132.dp).height(56.dp).background(Color.White, RoundedCornerShape(8.dp)).padding(4.dp), contentAlignment = Alignment.Center) { AsyncImage(model = R.drawable.djrahat_logo, contentDescription = "DJ Rahat official logo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("DJ RAHAT", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                                Text("OFFICIAL MUSIC APP", color = Red, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("dj ", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+                                    Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+                                    Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+                                }
+                                Text("D J  &  M U S I C I A N", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
