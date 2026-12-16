@@ -72,12 +72,12 @@ private data class ArtistVideo(val id: String, val title: String, val published:
 private data class VideoLoadResult(val videos: List<ArtistVideo>, val error: String? = null)
 
 private val fallbackVideos = listOf(
-    ArtistVideo("dxZQj6Luj1w", "DJ Rahat x Adib x Debashish Dip x Ayesha Mousumi - Beder Meye"),
     ArtistVideo("jHduRTsgmmU", "DJ Rahat x Parvez Sazzad - Bangla Folk Mashup"),
     ArtistVideo("7gRqKZBbDxU", "DJ Rahat x Meer Masum x Dilruba Khan - Pagol Mon"),
     ArtistVideo("WUyxhCY8e-4", "DJ Rahat x Tasnim Anika x Hasib - Love Mashup"),
     ArtistVideo("oG858xRkkxI", "DJ Rahat feat. Shohag & Iftekharul Islam"),
-    ArtistVideo("U_UBGYWEhs8", "DJ Rahat x Sathi Khan x Adib - Pagol Sara Dunia")
+    ArtistVideo("U_UBGYWEhs8", "DJ Rahat x Sathi Khan x Adib - Pagol Sara Dunia"),
+    ArtistVideo("M22ADSp44dI", "Bappa Mazumder Mashup by DJ Rahat")
 )
 
 class MainActivity : ComponentActivity() {
@@ -128,7 +128,7 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
         val merged = (fetched + fallbackVideos).distinctBy { it.id }.take(30)
         VideoLoadResult(merged, if (fetched.isEmpty()) "Showing featured videos while the channel feed is unavailable." else null)
     } catch (e: Exception) {
-        VideoLoadResult(fallbackVideos, "Showing featured videos. Live channel list could not be refreshed: \${e.localizedMessage ?: e.javaClass.simpleName}")
+        VideoLoadResult(fallbackVideos, "Showing featured videos. Live channel list could not be refreshed: ${e.localizedMessage ?: e.javaClass.simpleName}")
     } finally {
         connection?.disconnect()
     }
@@ -342,15 +342,15 @@ fun DJRahatApp() {
                                     Text(selectedVideo!!.title, color=Color.White, fontSize=15.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
                                     Text(selectedVideo!!.published.ifBlank { "Official DJ Rahat channel" }, color=Muted, fontSize=10.sp)
                                 }
-                                IconButton(onClick={open(ctx, "https://www.youtube.com/watch?v=\${selectedVideo!!.id}")}) {
+                                IconButton(onClick={open(ctx, "https://www.youtube.com/watch?v=${selectedVideo!!.id}")}) {
                                     Icon(Icons.Default.OpenInNew, "Open on YouTube", tint=Red)
                                 }
                             }
                         }
-                        item { Heading("Latest videos", "\${videos.size} videos from DJ Rahat") }
+                        item { Heading("Latest videos", "${videos.size} videos from DJ Rahat") }
                         if (videosLoading) item { LinearProgressIndicator(color=Red, modifier=Modifier.fillMaxWidth()) }
                         if (videos.isEmpty() && !videosLoading) item { Notice(videosError ?: "No videos were returned from the official channel.") }
-                        else items(videos, key={ "video-\${it.id}" }) { video ->
+                        else items(videos, key={ "video-${it.id}" }) { video ->
                             VideoRow(video, selectedVideo?.id == video.id) { selectedVideo = video }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
@@ -846,29 +846,8 @@ private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit)
 
 @Composable
 private fun YoutubeVideoPlayer(video: ArtistVideo) {
-    val html = remember(video.id) {
-        """
-        <!doctype html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-          <meta name="referrer" content="origin">
-          <style>
-            html,body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#080808; }
-            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
-          </style>
-        </head>
-        <body>
-          <iframe
-            src="https://www.youtube.com/embed/\${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
-            title="DJ Rahat official music video"
-            referrerpolicy="strict-origin-when-cross-origin"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share"
-            allowfullscreen>
-          </iframe>
-        </body>
-        </html>
-        """.trimIndent()
+    val embedUrl = remember(video.id) {
+        "https://www.youtube.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
     }
     AndroidView(
         modifier=Modifier.fillMaxWidth().height(238.dp).clip(RoundedCornerShape(18.dp)),
@@ -924,15 +903,15 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
                 }
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                // YouTube requires a non-empty Referer for embedded players (Error 153).
-                // loadDataWithBaseURL supplies the Referer from the official artist website.
-                loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
+                tag = video.id
+                // YouTube Error 153 is returned when the embed request has no Referer.
+                loadUrl(embedUrl, mapOf("Referer" to "https://djrahat.com/"))
             }
         },
         update={ view ->
             if (view.tag != video.id) {
                 view.tag = video.id
-                view.loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
+                view.loadUrl(embedUrl, mapOf("Referer" to "https://djrahat.com/"))
             }
         }
     )
