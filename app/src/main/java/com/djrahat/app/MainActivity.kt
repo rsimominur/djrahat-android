@@ -555,34 +555,8 @@ private fun SpotifyArtistPlayer() {
 
 @Composable
 private fun YoutubePlaylistPlayer() {
-    val html = remember {
-        """
-        <!doctype html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-          <style>
-            html,body { margin:0; padding:0; background:#080808; width:100%; height:100%; overflow:hidden; }
-            .player { position:relative; width:100%; height:100%; background:#080808; }
-            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
-          </style>
-        </head>
-        <body>
-          <div class="player">
-            <iframe
-              src="https://www.youtube.com/embed/videoseries?list=UUY03B6EnoJv9lDUq-Z-JLtg&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
-              title="DJ Rahat official YouTube videos"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              referrerpolicy="strict-origin-when-cross-origin"
-              allowfullscreen>
-            </iframe>
-          </div>
-        </body>
-        </html>
-        """.trimIndent()
-    }
     AndroidView(
-        modifier = Modifier.fillMaxWidth().height(250.dp),
+        modifier = Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(16.dp)),
         factory = { context ->
             WebView(context).apply {
                 settings.javaScriptEnabled = true
@@ -591,26 +565,36 @@ private fun YoutubePlaylistPlayer() {
                 settings.loadsImagesAutomatically = true
                 settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.setSupportMultipleWindows(true)
-                settings.mediaPlaybackRequiresUserGesture = true
+                settings.mediaPlaybackRequiresUserGesture = false
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.userAgentString = settings.userAgentString.replace("; wv", "")
-                settings.mediaPlaybackRequiresUserGesture = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = object : WebChromeClient() {
                     private var fullscreenView: View? = null
                     private var fullscreenCallback: CustomViewCallback? = null
                     private var originalSystemUi = 0
+
                     override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                         val activity = context as? Activity ?: return
-                        if (fullscreenView != null) { callback.onCustomViewHidden(); return }
+                        if (fullscreenView != null) {
+                            callback.onCustomViewHidden()
+                            return
+                        }
                         fullscreenView = view
                         fullscreenCallback = callback
                         val decor = activity.window.decorView as ViewGroup
                         originalSystemUi = decor.systemUiVisibility
                         decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                        decor.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        decor.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+                            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     }
+
                     override fun onHideCustomView() {
                         val activity = context as? Activity ?: return
                         val decor = activity.window.decorView as ViewGroup
@@ -626,7 +610,7 @@ private fun YoutubePlaylistPlayer() {
                 }
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
+                loadUrl("https://www.youtube.com/embed/videoseries?list=UUY03B6EnoJv9lDUq-Z-JLtg&playsinline=1&rel=0")
             }
         },
         update = { }
