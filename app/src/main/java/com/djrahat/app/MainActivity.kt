@@ -55,6 +55,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
+import javax.xml.parsers.DocumentBuilderFactory
 
 private val Bg = Color(0xFF080808)
 private val Panel = Color(0xFF171313)
@@ -67,6 +68,17 @@ private const val SUPABASE_URL = "https://vegpurufaspkcdeilnnv.supabase.co"
 private const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlZ3B1cnVmYXNwa2NkZWlsbm52Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwOTI3MjcsImV4cCI6MjA3OTY2ODcyN30.-46t4N26GThk2Bkzz91VsZoNdE3Fvlz4En0tePFX22w"
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat", val coverUrl: String? = null)
+private data class ArtistVideo(val id: String, val title: String, val published: String = "", val thumbnail: String = "https://i.ytimg.com/vi/$id/hqdefault.jpg")
+private data class VideoLoadResult(val videos: List<ArtistVideo>, val error: String? = null)
+
+private val fallbackVideos = listOf(
+    ArtistVideo("dxZQj6Luj1w", "DJ Rahat x Adib x Debashish Dip x Ayesha Mousumi - Beder Meye"),
+    ArtistVideo("jHduRTsgmmU", "DJ Rahat x Parvez Sazzad - Bangla Folk Mashup"),
+    ArtistVideo("7gRqKZBbDxU", "DJ Rahat x Meer Masum x Dilruba Khan - Pagol Mon"),
+    ArtistVideo("WUyxhCY8e-4", "DJ Rahat x Tasnim Anika x Hasib - Love Mashup"),
+    ArtistVideo("oG858xRkkxI", "DJ Rahat feat. Shohag & Iftekharul Islam"),
+    ArtistVideo("U_UBGYWEhs8", "DJ Rahat x Sathi Khan x Adib - Pagol Sara Dunia")
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,6 +88,51 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class TrackLoadResult(val tracks: List<Track>, val error: String? = null)
+
+
+private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) {
+    var connection: HttpURLConnection? = null
+    try {
+        val feed = "https://www.youtube.com/feeds/videos.xml?channel_id=UCY03B6EnoJv9lDUq-Z-JLtg"
+        connection = URL(feed).openConnection() as HttpURLConnection
+        connection.connectTimeout = 12000
+        connection.readTimeout = 15000
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
+        connection.setRequestProperty("Accept", "application/atom+xml,application/xml,text/xml")
+        val code = connection.responseCode
+        if (code !in 200..299) throw IllegalStateException("YouTube feed returned HTTP $code")
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = false
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+            runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
+        }
+        val document = factory.newDocumentBuilder().parse(connection.inputStream)
+        val entries = document.getElementsByTagName("entry")
+        val fetched = buildList {
+            for (index in 0 until entries.length()) {
+                val entry = entries.item(index) as? org.w3c.dom.Element ?: continue
+                val id = entry.getElementsByTagName("yt:videoId").item(0)?.textContent?.trim().orEmpty()
+                if (id.isBlank()) continue
+                val title = entry.getElementsByTagName("title").item(0)?.textContent?.trim().orEmpty()
+                val published = entry.getElementsByTagName("published").item(0)?.textContent?.take(10).orEmpty()
+                val media = entry.getElementsByTagName("media:thumbnail")
+                val thumbnail = if (media.length > 0) {
+                    (media.item(0) as? org.w3c.dom.Element)?.getAttribute("url")?.takeIf { it.startsWith("https://") }
+                } else null
+                add(ArtistVideo(id, title.ifBlank { "DJ Rahat video" }, published, thumbnail ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"))
+            }
+        }
+        val merged = (fetched + fallbackVideos).distinctBy { it.id }.take(30)
+        VideoLoadResult(merged, if (fetched.isEmpty()) "Showing featured videos while the channel feed is unavailable." else null)
+    } catch (e: Exception) {
+        VideoLoadResult(fallbackVideos, "Showing featured videos. Live channel list could not be refreshed: \${e.localizedMessage ?: e.javaClass.simpleName}")
+    } finally {
+        connection?.disconnect()
+    }
+}
 
 private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) {
     var connection: HttpURLConnection? = null
@@ -122,6 +179,10 @@ fun DJRahatApp() {
     val ctx = LocalContext.current
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var videos by remember { mutableStateOf<List<ArtistVideo>>(emptyList()) }
+    var videosLoading by remember { mutableStateOf(true) }
+    var videosError by remember { mutableStateOf<String?>(null) }
+    var selectedVideo by remember { mutableStateOf<ArtistVideo?>(null) }
     var loading by remember { mutableStateOf(true) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("Home") }
@@ -155,6 +216,13 @@ fun DJRahatApp() {
         libraryError = result.error
         selected = tracks.firstOrNull()
         loading = false
+    }
+    LaunchedEffect(Unit) {
+        val result = loadVideos()
+        videos = result.videos
+        videosError = result.error
+        selectedVideo = result.videos.firstOrNull()
+        videosLoading = false
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
@@ -266,14 +334,31 @@ fun DJRahatApp() {
                             item { Notice(libraryError ?: "The online music catalogue is not available yet.") }
                         }
                     } else if (tab == "Videos") {
-                        item { Heading("DJ Rahat Videos", "Official YouTube channel • Watch inside the app") }
-                        item { YoutubePlaylistPlayer() }
+                        item { Heading("DJ Rahat Videos", "Official channel • Latest music videos") }
+                        if (selectedVideo != null) item { YoutubeVideoPlayer(selectedVideo!!) }
+                        if (selectedVideo != null) item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(selectedVideo!!.title, color=Color.White, fontSize=15.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                    Text(selectedVideo!!.published.ifBlank { "Official DJ Rahat channel" }, color=Muted, fontSize=10.sp)
+                                }
+                                IconButton(onClick={open(ctx, "https://www.youtube.com/watch?v=\${selectedVideo!!.id}")}) {
+                                    Icon(Icons.Default.OpenInNew, "Open on YouTube", tint=Red)
+                                }
+                            }
+                        }
+                        item { Heading("Latest videos", "\${videos.size} videos from DJ Rahat") }
+                        if (videosLoading) item { LinearProgressIndicator(color=Red, modifier=Modifier.fillMaxWidth()) }
+                        if (videos.isEmpty() && !videosLoading) item { Notice(videosError ?: "No videos were returned from the official channel.") }
+                        else items(videos, key={ "video-\${it.id}" }) { video ->
+                            VideoRow(video, selectedVideo?.id == video.id) { selectedVideo = video }
+                        }
+                        if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
                         item {
-                            LinkRow("Open official YouTube channel", "View channel, playlists and details", Icons.Default.OpenInNew) {
+                            LinkRow("Open official YouTube channel", "All uploads, playlists and live videos", Icons.Default.OpenInNew) {
                                 open(ctx, YOUTUBE)
                             }
                         }
-                        item { Text("Videos are streamed from YouTube's official embedded player. Playback and availability follow YouTube's settings and policies.", color=Muted, fontSize=11.sp) }
                     } else if (tab == "About") {
                         item { AboutArtistSection() }
                     } else {
