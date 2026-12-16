@@ -14,6 +14,12 @@ import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -58,7 +64,7 @@ private const val YOUTUBE = "https://www.youtube.com/@djrahat"
 private const val SUPABASE_URL = "https://vegpurufaspkcdeilnnv.supabase.co"
 private const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlZ3B1cnVmYXNwa2NkZWlsbm52Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwOTI3MjcsImV4cCI6MjA3OTY2ODcyN30.-46t4N26GThk2Bkzz91VsZoNdE3Fvlz4En0tePFX22w"
 
-data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat")
+data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat", val coverUrl: String? = null)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,7 +78,7 @@ private data class TrackLoadResult(val tracks: List<Track>, val error: String? =
 private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) {
     var connection: HttpURLConnection? = null
     try {
-        val endpoint = "$SUPABASE_URL/rest/v1/music_tracks?select=id,title,audio_url,artist&is_active=eq.true&order=sort_order.asc"
+        val endpoint = "$SUPABASE_URL/rest/v1/music_tracks?select=id,title,audio_url,artist,cover_url&is_active=eq.true&order=sort_order.asc"
         connection = URL(endpoint).openConnection() as HttpURLConnection
         connection.connectTimeout = 15000
         connection.readTimeout = 20000
@@ -96,7 +102,8 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
                 if (audioUrl.startsWith("https://")) {
                     val title = o.optString("title").ifBlank { "DJ Rahat Track ${i + 1}" }
                     val artist = o.optString("artist").ifBlank { "DJ Rahat" }
-                    add(Track(o.optInt("id", i + 1), title, audioUrl, artist))
+                    val cover = o.optString("cover_url").takeIf { it.startsWith("https://") }
+                    add(Track(o.optInt("id", i + 1), title, audioUrl, artist, cover))
                 }
             }
         }
@@ -120,6 +127,7 @@ fun DJRahatApp() {
     var selected by remember { mutableStateOf<Track?>(null) }
     var playing by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
+    var showEffects by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(readFavorites(ctx)) }
 
     val future = remember {
@@ -269,7 +277,7 @@ private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW
 @Composable private fun SongRow(t:Track,fav:Boolean,onFav:()->Unit,onPlay:()->Unit) {
     Surface(color=Panel,shape=RoundedCornerShape(14.dp),modifier=Modifier.fillMaxWidth()) {
         Row(Modifier.padding(9.dp),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFF9B1420),Color(0xFF351014))),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.MusicNote,null,tint=Color.White) }
+            TrackArtwork(t, Modifier.size(54.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=13.sp); Text(t.artist,color=Muted,fontSize=11.sp) }
             IconButton(onClick=onFav) { Icon(if(fav)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=Red) }
@@ -280,7 +288,7 @@ private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW
 @Composable private fun MiniPlayer(t:Track,playing:Boolean,onOpen:()->Unit,onToggle:()->Unit,onNext:()->Unit) {
     Surface(color=Color(0xFF241316),shadowElevation=8.dp) {
         Row(Modifier.fillMaxWidth().clickable(onClick=onOpen).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            Icon(Icons.Default.Album,null,tint=Red,modifier=Modifier.size(35.dp)); Spacer(Modifier.width(10.dp))
+            TrackArtwork(t, Modifier.size(42.dp)); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,maxLines=1,fontSize=12.sp,fontWeight=FontWeight.SemiBold); Text("DJ Rahat",color=Muted,fontSize=10.sp) }
             IconButton(onClick=onToggle) { Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White) }
             IconButton(onClick=onNext) { Icon(Icons.Default.SkipNext,null,tint=Color.White) }
@@ -295,7 +303,7 @@ private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW
         Column(Modifier.fillMaxWidth().padding(horizontal=24.dp).padding(bottom=32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Text("NOW PLAYING",color=Red,fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.Bold)
             Spacer(Modifier.height(18.dp))
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Brush.linearGradient(listOf(Color(0xFF9B1420),Color(0xFF270B10),Color(0xFF171111))),RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center) { Icon(Icons.Default.Headphones,null,tint=Color.White,modifier=Modifier.size(100.dp)) }
+            TrackArtwork(t, Modifier.fillMaxWidth().aspectRatio(1f))
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment=Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Bold); Text(t.artist,color=Muted) }; IconButton(onClick=onFav) { Icon(if(fav)Icons.Default.Favorite else Icons.Default.FavoriteBorder,null,tint=Red) } }
             Slider(value=pos,valueRange=0f..dur,onValueChange={pos=it},onValueChangeFinished={c?.seekTo(pos.toLong())},colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
@@ -370,7 +378,7 @@ private fun YoutubePlaylistPlayer() {
         <body>
           <div class="player">
             <iframe
-              src="https://www.youtube.com/embed?listType=playlist&list=UUY03B6EnoJv9lDUq-Z-JLtg&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
+              src="https://www.youtube.com/embed/videoseries?list=UUY03B6EnoJv9lDUq-Z-JLtg&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
               title="DJ Rahat official YouTube videos"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               referrerpolicy="strict-origin-when-cross-origin"
