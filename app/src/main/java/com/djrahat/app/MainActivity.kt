@@ -342,7 +342,7 @@ private fun YoutubePlaylistPlayer() {
         <body>
           <div class="player">
             <iframe
-              src="https://www.youtube-nocookie.com/embed/videoseries?list=UUY03B6EnoJv9lDUq-Z-JLtg&playsinline=1&rel=0"
+              src="https://www.youtube.com/embed?listType=playlist&list=UUY03B6EnoJv9lDUq-Z-JLtg&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
               title="DJ Rahat official YouTube videos"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               referrerpolicy="strict-origin-when-cross-origin"
@@ -361,8 +361,10 @@ private fun YoutubePlaylistPlayer() {
                 settings.domStorageEnabled = true
                 settings.databaseEnabled = true
                 settings.loadsImagesAutomatically = true
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.setSupportMultipleWindows(true)
                 settings.mediaPlaybackRequiresUserGesture = true
-                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.userAgentString = settings.userAgentString.replace("; wv", "")
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.loadWithOverviewMode = true
@@ -394,8 +396,9 @@ private fun YoutubePlaylistPlayer() {
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
                 }
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                loadDataWithBaseURL("https://www.youtube-nocookie.com/", html, "text/html", "UTF-8", null)
+                loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
             }
         },
         update = { }
