@@ -55,6 +55,8 @@ private val Muted = Color(0xFFAAA2A2)
 private const val SITE = "https://djrahat.com/"
 private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
 private const val YOUTUBE = "https://www.youtube.com/@djrahat"
+private const val SUPABASE_URL = "https://vegpurufaspkcdeilnnv.supabase.co"
+private const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlZ3B1cnVmYXNwa2NkZWlsbm52Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwOTI3MjcsImV4cCI6MjA3OTY2ODcyN30.-46t4N26GThk2Bkzz91VsZoNdE3Fvlz4En0tePFX22w
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat")
 
@@ -66,26 +68,35 @@ class MainActivity : ComponentActivity() {
 }
 
 private suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
+    var connection: HttpURLConnection? = null
     try {
-        val c = URL("https://djrahat.com/wp-json/wp/v2/media?media_type=audio&per_page=100").openConnection() as HttpURLConnection
-        c.connectTimeout = 12000
-        c.readTimeout = 12000
-        c.setRequestProperty("User-Agent", "DJRahatAndroid/1.0")
-        if (c.responseCode !in 200..299) { c.disconnect(); return@withContext emptyList() }
-        val json = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
-        c.disconnect()
+        val endpoint = "$SUPABASE_URL/rest/v1/music_tracks?select=id,title,audio_url,artist&is_active=eq.true&order=sort_order.asc"
+        connection = URL(endpoint).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 20000
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
+        connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0")
+        if (connection.responseCode !in 200..299) return@withContext emptyList()
+        val json = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
         buildList {
             for (i in 0 until json.length()) {
                 val o = json.getJSONObject(i)
-                val src = o.optString("source_url")
-                if (src.startsWith("https://")) {
-                    val title = o.optJSONObject("title")?.optString("rendered").orEmpty()
-                        .replace(Regex("<[^>]*>"), "").ifBlank { "DJ Rahat Track ${i + 1}" }
-                    add(Track(o.optInt("id", i), title, src))
+                val audioUrl = o.optString("audio_url")
+                if (audioUrl.startsWith("https://")) {
+                    val title = o.optString("title").ifBlank { "DJ Rahat Track \${i + 1}" }
+                    val artist = o.optString("artist").ifBlank { "DJ Rahat" }
+                    add(Track(o.optInt("id", i + 1), title, audioUrl, artist))
                 }
             }
         }
-    } catch (_: Exception) { emptyList() }
+    } catch (_: Exception) {
+        emptyList()
+    } finally {
+        connection?.disconnect()
+    }
 }
 
 @Composable
@@ -118,7 +129,7 @@ fun DJRahatApp() {
         controller?.addListener(listener)
         onDispose { controller?.removeListener(listener) }
     }
-    LaunchedEffect(Unit) { tracks = loadTracks(); loading = false }
+    LaunchedEffect(Unit) { tracks = loadTracks(); selected = tracks.firstOrNull(); loading = false }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
         Scaffold(containerColor = Bg, bottomBar = {
@@ -166,13 +177,18 @@ fun DJRahatApp() {
                                     Spacer(Modifier.height(10.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = { tab = "Music" }, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Icon(Icons.Default.PlayArrow, null); Text("Listen now") }
-                                        OutlinedButton(onClick = { open(ctx, SPOTIFY) }) { Text("Spotify", color = Color.White) }
+                                        OutlinedButton(onClick = { tab = "Music" }) { Text("All songs", color = Color.White) }
                                     }
                                 }
                             }
                         }
-                        item { Heading("Play DJ Rahat", "Listen here on the Home screen") }
-                        item { SpotifyArtistPlayer() }
+                        item { Heading("DJ Rahat Music", "All songs together in one library") }
+                        if (tracks.isEmpty() && !loading) item { Notice("Your music library is being prepared. Songs will appear here when the catalogue is online.") }
+                        else items(tracks.take(7), key = { "home-${it.id}" }) { t ->
+                            SongRow(t, t.id in favorites, { favorites = changeFavorite(ctx, t.id, favorites) }) {
+                                play(t, tracks, controller); selected = t; showPlayer = true
+                            }
+                        }
                         item { LinkRow("More music platforms", "Deezer • Apple Music • Amazon Music", Icons.Default.LibraryMusic) {
                             open(ctx, "https://www.deezer.com/us/artist/4243713")
                         } }
@@ -185,22 +201,18 @@ fun DJRahatApp() {
                         if (loading) item { LinearProgressIndicator(color = Red, modifier = Modifier.fillMaxWidth()) }
                         else if (tracks.isEmpty()) item { Notice("No public MP3 attachments were returned by the standard WordPress media endpoint. To display the site's actual catalogue, its existing music feed/API must be connected.") }
                         else items(tracks.take(8), key = { it.id }) { t -> SongRow(t, t.id in favorites, { favorites = changeFavorite(ctx, t.id, favorites) }) { play(t, tracks, controller); selected=t; showPlayer=true } }
-                        item { Heading("Official platforms", "Follow DJ Rahat") }
-                        item { LinkRow("Spotify artist profile", "Albums and singles", Icons.Default.GraphicEq) { open(ctx, SPOTIFY) } }
-                        item { LinkRow("YouTube music videos", "Official video channel", Icons.Default.PlayCircle) { open(ctx, YOUTUBE) } }
                         item { LinkRow("DJ Rahat website", "Artist news and updates", Icons.Default.Language) { open(ctx, SITE) } }
                     } else if (tab == "Music") {
-                        item { Heading("DJ Rahat Music", "Official Spotify player • Listen inside the app") }
-                        item { SpotifyArtistPlayer() }
-                        item { LinkRow("Open Spotify artist profile", "Albums, singles and playlists", Icons.Default.GraphicEq) { open(ctx, SPOTIFY) } }
+                        item { Heading("All Songs", "One library • Search and play") }
                         if (tracks.isNotEmpty()) {
-                            item { Heading("Website audio", "Direct MP3 tracks, when available") }
                             item {
                                 OutlinedTextField(value=query, onValueChange={query=it}, modifier=Modifier.fillMaxWidth(), singleLine=true,
                                     placeholder={Text("Search website tracks")}, leadingIcon={Icon(Icons.Default.Search,null)},
                                     colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Red, unfocusedBorderColor=Panel, focusedTextColor=Color.White, unfocusedTextColor=Color.White))
                             }
                             items(tracks.filter { it.title.contains(query, true) }, key={it.id}) { t -> SongRow(t,t.id in favorites,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
+                        } else if (!loading) {
+                            item { Notice("The online music catalogue is not available yet.") }
                         }
                     } else if (tab == "Videos") {
                         item { Heading("DJ Rahat Videos", "Official YouTube channel • Watch inside the app") }
