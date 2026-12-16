@@ -52,8 +52,6 @@ private val Muted = Color(0xFFAAA2A2)
 private const val SITE = "https://djrahat.com/"
 private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
 private const val YOUTUBE = "https://www.youtube.com/@djrahat"
-private const val ARTIST_PHOTO = "https://rsimominur.github.io/djrahat-android/assets/djrahat-portrait.jpg"
-private const val ARTIST_LOGO = "https://rsimominur.github.io/djrahat-android/assets/djrahat-logo.webp"
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat")
 
@@ -132,7 +130,7 @@ fun DJRahatApp() {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AsyncImage(model = ARTIST_LOGO, contentDescription = "DJ Rahat official logo", modifier = Modifier.width(96.dp).height(40.dp))
+                            AsyncImage(model = R.drawable.djrahat_logo, contentDescription = "DJ Rahat official logo", modifier = Modifier.width(96.dp).height(40.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("DJ RAHAT", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
@@ -144,7 +142,7 @@ fun DJRahatApp() {
                     if (tab == "Home") {
                         item {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(model = ARTIST_PHOTO, contentDescription = "DJ Rahat artist portrait", modifier = Modifier.size(104.dp).background(Panel, RoundedCornerShape(18.dp)))
+                                AsyncImage(model = R.drawable.djrahat_portrait, contentDescription = "DJ Rahat artist portrait", modifier = Modifier.size(104.dp).background(Panel, RoundedCornerShape(18.dp)))
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text("DJ RAHAT", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
