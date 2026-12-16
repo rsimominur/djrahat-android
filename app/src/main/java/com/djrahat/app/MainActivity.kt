@@ -67,7 +67,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
+private data class TrackLoadResult(val tracks: List<Track>, val error: String? = null)
+
+private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) {
     var connection: HttpURLConnection? = null
     try {
         val endpoint = "$SUPABASE_URL/rest/v1/music_tracks?select=id,title,audio_url,artist&is_active=eq.true&order=sort_order.asc"
@@ -78,22 +80,29 @@ private suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0")
-        if (connection.responseCode !in 200..299) return@withContext emptyList()
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.1")
+        val code = connection.responseCode
+        if (code !in 200..299) {
+            val detail = try {
+                connection.errorStream?.bufferedReader()?.use { it.readText() }?.take(220)
+            } catch (_: Exception) { null }
+            return@withContext TrackLoadResult(emptyList(), "Music server error ($code). \${detail.orEmpty()}")
+        }
         val json = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-        buildList {
+        val result = buildList {
             for (i in 0 until json.length()) {
                 val o = json.getJSONObject(i)
                 val audioUrl = o.optString("audio_url")
                 if (audioUrl.startsWith("https://")) {
-                    val title = o.optString("title").ifBlank { "DJ Rahat Track ${i + 1}" }
+                    val title = o.optString("title").ifBlank { "DJ Rahat Track \${i + 1}" }
                     val artist = o.optString("artist").ifBlank { "DJ Rahat" }
                     add(Track(o.optInt("id", i + 1), title, audioUrl, artist))
                 }
             }
         }
-    } catch (_: Exception) {
-        emptyList()
+        TrackLoadResult(result, if (result.isEmpty()) "No active songs were returned by the music catalogue." else null)
+    } catch (e: Exception) {
+        TrackLoadResult(emptyList(), "Could not connect to the music server: \${e.localizedMessage ?: e.javaClass.simpleName}")
     } finally {
         connection?.disconnect()
     }
@@ -105,6 +114,7 @@ fun DJRahatApp() {
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var libraryError by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("Home") }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Track?>(null) }
@@ -129,7 +139,13 @@ fun DJRahatApp() {
         controller?.addListener(listener)
         onDispose { controller?.removeListener(listener) }
     }
-    LaunchedEffect(Unit) { tracks = loadTracks(); loading = false }
+    LaunchedEffect(Unit) {
+        val result = loadTracks()
+        tracks = result.tracks
+        libraryError = result.error
+        selected = tracks.firstOrNull()
+        loading = false
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
         Scaffold(containerColor = Bg, bottomBar = {
@@ -150,7 +166,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.0.1", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
@@ -183,7 +199,7 @@ fun DJRahatApp() {
                             }
                         }
                         item { Heading("DJ Rahat Music", "All songs together in one library") }
-                        if (tracks.isEmpty() && !loading) item { Notice("Your music library is being prepared. Songs will appear here when the catalogue is online.") }
+                        if (tracks.isEmpty() && !loading) item { Notice(libraryError ?: "Your music library is not available right now.") }
                         else items(tracks.take(7), key = { "home-${it.id}" }) { t ->
                             SongRow(t, t.id in favorites, { favorites = changeFavorite(ctx, t.id, favorites) }) {
                                 play(t, tracks, controller); selected = t; showPlayer = true
@@ -207,7 +223,7 @@ fun DJRahatApp() {
                             }
                             items(tracks.filter { it.title.contains(query, true) }, key={it.id}) { t -> SongRow(t,t.id in favorites,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
                         } else if (!loading) {
-                            item { Notice("The online music catalogue is not available yet.") }
+                            item { Notice(libraryError ?: "The online music catalogue is not available yet.") }
                         }
                     } else if (tab == "Videos") {
                         item { Heading("DJ Rahat Videos", "Official YouTube channel • Watch inside the app") }
@@ -225,7 +241,7 @@ fun DJRahatApp() {
                         else items(saved,key={it.id}) { t -> SongRow(t,true,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
                     }
                 }
-                if (selected != null) MiniPlayer(selected!!,playing,{showPlayer=true},{if(playing)controller?.pause() else controller?.play()},{controller?.seekToNextMediaItem()})
+                if (selected != null) MiniPlayer(selected!!,playing,{showPlayer=true},{if (playing) controller?.pause() else if (controller?.currentMediaItem == null) selected?.let { play(it, tracks, controller) } else controller?.play()},{controller?.seekToNextMediaItem()})
             }
         }
         if (showPlayer && selected != null) PlayerSheet(selected!!,controller,playing,selected!!.id in favorites,{favorites=changeFavorite(ctx,selected!!.id,favorites)},{showPlayer=false})
