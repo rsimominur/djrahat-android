@@ -35,6 +35,7 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -539,15 +540,43 @@ private fun EqualizerSheet(onClose: () -> Unit) {
                     Text("EQUALIZER", color=Color.White, fontWeight=FontWeight.Bold, modifier=Modifier.weight(1f))
                     TextButton(onClick={ effects.reset(); levels=(0 until effects.bandCount).map { effects.getBandLevelDb(it) }; bass=0f; virtualizer=0f; reverb=false }) { Text("RESET", color=Red) }
                 }
-                for (band in 0 until effects.bandCount) {
-                    Column {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
-                            Text(effects.bandLabel(band), color=Muted, fontSize=11.sp)
-                            Text("${levels[band]} dB", color=Color.White, fontSize=11.sp)
+                Surface(color=Color(0xFF21191D),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(horizontal=8.dp, vertical=15.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("FREQUENCY CURVE",color=Muted,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.6.sp,modifier=Modifier.padding(start=8.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement=Arrangement.SpaceEvenly,
+                            verticalAlignment=Alignment.CenterVertically
+                        ) {
+                            for (band in 0 until effects.bandCount) {
+                                Column(
+                                    Modifier.width(54.dp).height(192.dp),
+                                    horizontalAlignment=Alignment.CenterHorizontally,
+                                    verticalArrangement=Arrangement.SpaceBetween
+                                ) {
+                                    Text("${levels[band]} dB",color=Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold)
+                                    Box(Modifier.width(42.dp).height(145.dp),contentAlignment=Alignment.Center) {
+                                        Slider(
+                                            value=levels[band].toFloat(),
+                                            valueRange=effects.minBandDb.toFloat()..effects.maxBandDb.toFloat(),
+                                            onValueChange={ value ->
+                                                val updated=levels.toMutableList()
+                                                updated[band]=value.toInt()
+                                                levels=updated
+                                                effects.setBandLevelDb(band,value.toInt())
+                                            },
+                                            modifier=Modifier.width(145.dp).height(42.dp).rotate(-90f),
+                                            colors=SliderDefaults.colors(
+                                                thumbColor=Red,
+                                                activeTrackColor=Red,
+                                                inactiveTrackColor=Color(0xFF514958)
+                                            )
+                                        )
+                                    }
+                                    Text(effects.bandLabel(band),color=Muted,fontSize=8.sp,maxLines=1)
+                                }
+                            }
                         }
-                        Slider(value=levels[band].toFloat(), valueRange=effects.minBandDb.toFloat()..effects.maxBandDb.toFloat(), onValueChange={ value ->
-                            val updated=levels.toMutableList(); updated[band]=value.toInt(); levels=updated; effects.setBandLevelDb(band,value.toInt())
-                        }, colors=SliderDefaults.colors(thumbColor=Red,activeTrackColor=Red))
                     }
                 }
                 Text("STEREO / 3D VIRTUALIZER  •  ${virtualizer.toInt()}%", color=Color.White, fontWeight=FontWeight.SemiBold)
