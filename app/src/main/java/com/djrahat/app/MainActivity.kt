@@ -129,7 +129,7 @@ fun DJRahatApp() {
         controller?.addListener(listener)
         onDispose { controller?.removeListener(listener) }
     }
-    LaunchedEffect(Unit) { tracks = loadTracks(); selected = tracks.firstOrNull(); loading = false }
+    LaunchedEffect(Unit) { tracks = loadTracks(); loading = false }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
         Scaffold(containerColor = Bg, bottomBar = {
