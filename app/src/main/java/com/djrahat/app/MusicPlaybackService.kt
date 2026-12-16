@@ -74,6 +74,29 @@ class DeviceAudioEffects(sessionId: Int) {
         runCatching { reverb?.enabled = enabled }
     }
 
+    fun applyPreset(name: String) {
+        val curve = when (name.lowercase()) {
+            "bass" -> listOf(-3, 0, 4, 6, 6)
+            "pop" -> listOf(-1, 2, 4, 2, -1)
+            "rock" -> listOf(4, 2, -1, 3, 5)
+            "jazz" -> listOf(3, 1, -2, 2, 4)
+            "dance" -> listOf(5, 3, 0, 3, 5)
+            else -> listOf(0, 0, 0, 0, 0)
+        }
+        for (band in 0 until bandCount) {
+            val sourceIndex = if (bandCount <= 1) 2 else band * 4 / (bandCount - 1)
+            setBandLevelDb(band, curve[sourceIndex])
+        }
+        when (name.lowercase()) {
+            "bass" -> { setBassPercent(70); setVirtualizerPercent(25); setReverb(false) }
+            "dance" -> { setBassPercent(55); setVirtualizerPercent(35); setReverb(false) }
+            "jazz" -> { setBassPercent(15); setVirtualizerPercent(20); setReverb(true) }
+            "pop" -> { setBassPercent(20); setVirtualizerPercent(15); setReverb(false) }
+            "rock" -> { setBassPercent(30); setVirtualizerPercent(15); setReverb(false) }
+            else -> reset()
+        }
+    }
+
     fun reset() {
         for (band in 0 until bandCount) setBandLevelDb(band, 0)
         setBassPercent(0)
