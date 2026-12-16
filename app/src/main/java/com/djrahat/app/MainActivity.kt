@@ -189,25 +189,20 @@ fun DJRahatApp() {
                                 play(t, tracks, controller); selected = t; showPlayer = true
                             }
                         }
-                        item { LinkRow("More music platforms", "Deezer • Apple Music • Amazon Music", Icons.Default.LibraryMusic) {
-                            open(ctx, "https://www.deezer.com/us/artist/4243713")
-                        } }
                         item { Heading("Your sound", "Pick up where the music starts") }
                         item { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Tile("Audio library", Icons.Default.MusicNote, Modifier.weight(1f)) { tab = "Music" }
                             Tile("Music videos", Icons.Default.PlayCircle, Modifier.weight(1f)) { tab = "Videos" }
                         } }
-                        item { Heading("Recently added", if (loading) "Loading DJ Rahat tracks…" else "${tracks.size} tracks available") }
                         if (loading) item { LinearProgressIndicator(color = Red, modifier = Modifier.fillMaxWidth()) }
-                        else if (tracks.isEmpty()) item { Notice("No public MP3 attachments were returned by the standard WordPress media endpoint. To display the site's actual catalogue, its existing music feed/API must be connected.") }
-                        else items(tracks.take(8), key = { it.id }) { t -> SongRow(t, t.id in favorites, { favorites = changeFavorite(ctx, t.id, favorites) }) { play(t, tracks, controller); selected=t; showPlayer=true } }
+                        else item { Text("${tracks.size} songs available", color = Muted, fontSize = 11.sp) }
                         item { LinkRow("DJ Rahat website", "Artist news and updates", Icons.Default.Language) { open(ctx, SITE) } }
                     } else if (tab == "Music") {
                         item { Heading("All Songs", "One library • Search and play") }
                         if (tracks.isNotEmpty()) {
                             item {
                                 OutlinedTextField(value=query, onValueChange={query=it}, modifier=Modifier.fillMaxWidth(), singleLine=true,
-                                    placeholder={Text("Search website tracks")}, leadingIcon={Icon(Icons.Default.Search,null)},
+                                    placeholder={Text("Search songs")}, leadingIcon={Icon(Icons.Default.Search,null)},
                                     colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Red, unfocusedBorderColor=Panel, focusedTextColor=Color.White, unfocusedTextColor=Color.White))
                             }
                             items(tracks.filter { it.title.contains(query, true) }, key={it.id}) { t -> SongRow(t,t.id in favorites,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
