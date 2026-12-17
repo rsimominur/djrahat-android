@@ -430,7 +430,7 @@ fun DJRahatApp() {
                             item {
                                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                     Notice("Allow video access to show your phone's video files here. You can also choose individual files without granting full library access.")
-                                    Button(onClick={ { videoPermissionLauncher.launch(videoReadPermission) } }, colors=ButtonDefaults.buttonColors(containerColor=Red)) {
+                                    Button(onClick={ videoPermissionLauncher.launch(videoReadPermission) }, colors=ButtonDefaults.buttonColors(containerColor=Red)) {
                                         Icon(Icons.Default.VideoLibrary, null)
                                         Spacer(Modifier.width(7.dp))
                                         Text("Allow video access")
@@ -441,7 +441,7 @@ fun DJRahatApp() {
                             item { Notice("No video files found on this device. Choose videos from folders to add them to this list.") }
                         }
                         if (deviceVideos.isNotEmpty()) {
-                            items(deviceVideos, key={ "device-\${it.uri}" }) { video ->
+                            items(deviceVideos, key={ "device-${it.uri}" }) { video ->
                                 DeviceVideoRow(video) { selectedDeviceVideo = video }
                             }
                         }
@@ -472,15 +472,15 @@ fun DJRahatApp() {
                                     Text(selectedVideo!!.title, color=Color.White, fontSize=15.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
                                     Text(selectedVideo!!.published.ifBlank { "Official DJ Rahat channel" }, color=Muted, fontSize=10.sp)
                                 }
-                                IconButton(onClick={open(ctx, "https://www.youtube.com/watch?v=\${selectedVideo!!.id}")}) {
+                                IconButton(onClick={open(ctx, "https://www.youtube.com/watch?v=${selectedVideo!!.id}")}) {
                                     Icon(Icons.Default.OpenInNew, "Open on YouTube", tint=Red)
                                 }
                             }
                         }
-                        item { Heading("Latest videos", "\${videos.size} videos from DJ Rahat") }
+                        item { Heading("Latest videos", "${videos.size} videos from DJ Rahat") }
                         if (videosLoading) item { LinearProgressIndicator(color=Red, modifier=Modifier.fillMaxWidth()) }
                         if (videos.isEmpty() && !videosLoading) item { Notice(videosError ?: "No videos were returned from the official channel.") }
-                        else items(videos, key={ "video-\${it.id}" }) { video ->
+                        else items(videos, key={ "video-${it.id}" }) { video ->
                             VideoRow(video, selectedVideo?.id == video.id) { selectedVideo = video }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
