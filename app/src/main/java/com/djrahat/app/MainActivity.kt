@@ -686,10 +686,10 @@ private fun AboutArtistSection() {
         Surface(color=Panel, shape=RoundedCornerShape(22.dp), modifier=Modifier.fillMaxWidth()) {
             Column {
                 AsyncImage(
-                    model=R.drawable.djrahat_portrait,
-                    contentDescription="DJ Rahat portrait",
+                    model="https://i.scdn.co/image/ab6761610000e5eb70b6528f42170023ac0ed301",
+                    contentDescription="DJ Rahat — official Spotify artist portrait",
                     contentScale=ContentScale.Crop,
-                    modifier=Modifier.fillMaxWidth().height(225.dp)
+                    modifier=Modifier.fillMaxWidth().aspectRatio(1f)
                 )
                 Column(Modifier.padding(18.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("DJ RAHAT", color=Color.White, fontSize=23.sp, fontWeight=FontWeight.Black, letterSpacing=1.sp)
