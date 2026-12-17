@@ -75,7 +75,7 @@ private const val SUPABASE_URL = "https://vegpurufaspkcdeilnnv.supabase.co"
 private const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlZ3B1cnVmYXNwa2NkZWlsbm52Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwOTI3MjcsImV4cCI6MjA3OTY2ODcyN30.-46t4N26GThk2Bkzz91VsZoNdE3Fvlz4En0tePFX22w"
 
 data class Track(val id: Int, val title: String, val url: String, val artist: String = "DJ Rahat", val coverUrl: String? = null)
-private data class ArtistVideo(val id: String, val title: String, val published: String = "", val thumbnail: String = "https://i.ytimg.com/vi/$id/hqdefault.jpg")
+private data class ArtistVideo(val id: String, val title: String, val published: String = "", val thumbnail: String = "https://i.ytimg.com/vi/$id/hqdefault.jpg", val hashtags: String = "")
 private data class VideoLoadResult(val videos: List<ArtistVideo>, val error: String? = null)
 
 private val fallbackVideos = listOf(
@@ -95,6 +95,37 @@ class MainActivity : ComponentActivity() {
 
 private data class TrackLoadResult(val tracks: List<Track>, val error: String? = null)
 
+
+private fun readableVideoTitle(vararg values: String): String? {
+    val hashtagPattern = Regex("#[\\p{L}\\p{N}_]+")
+    val htmlPattern = Regex("<[^>]*>")
+    return values.asSequence()
+        .flatMap { it.lines().asSequence() }
+        .map { line ->
+            line.replace(htmlPattern, " ")
+                .replace("&amp;", "&")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace(hashtagPattern, " ")
+                .replace(Regex("\\s+"), " ")
+                .trim(' ', '-', '|', '•', ':', '·')
+        }
+        .firstOrNull { line ->
+            line.length >= 4 &&
+                line.any { it.isLetter() } &&
+                !line.startsWith("http", ignoreCase = true) &&
+                !line.equals("DJ Rahat", ignoreCase = true) &&
+                !line.equals("official video", ignoreCase = true)
+        }
+}
+
+private fun videoHashtags(vararg values: String): String =
+    Regex("#[\\p{L}\\p{N}_]+")
+        .findAll(values.joinToString(" "))
+        .map { it.value }
+        .distinct()
+        .take(8)
+        .joinToString(" ")
 
 private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) {
     var connection: HttpURLConnection? = null
@@ -122,24 +153,35 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
                 val entry = entries.item(index) as? org.w3c.dom.Element ?: continue
                 val id = entry.getElementsByTagName("yt:videoId").item(0)?.textContent?.trim().orEmpty()
                 if (id.isBlank()) continue
-                val title = entry.getElementsByTagName("title").item(0)?.textContent?.trim().orEmpty()
+
+                val atomTitle = entry.getElementsByTagName("title").item(0)?.textContent?.trim().orEmpty()
+                val mediaTitle = entry.getElementsByTagName("media:title").item(0)?.textContent?.trim().orEmpty()
+                val description = entry.getElementsByTagName("media:description").item(0)?.textContent?.trim().orEmpty()
+                val title = readableVideoTitle(mediaTitle, atomTitle, description)
+                    ?: "DJ Rahat Official Video"
+                val tags = videoHashtags(mediaTitle, atomTitle, description)
                 val published = entry.getElementsByTagName("published").item(0)?.textContent?.take(10).orEmpty()
                 val media = entry.getElementsByTagName("media:thumbnail")
                 val thumbnail = if (media.length > 0) {
                     (media.item(0) as? org.w3c.dom.Element)?.getAttribute("url")?.takeIf { it.startsWith("https://") }
                 } else null
-                add(ArtistVideo(id, title.ifBlank { "DJ Rahat video" }, published, thumbnail ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"))
+                add(ArtistVideo(
+                    id = id,
+                    title = title,
+                    published = published,
+                    thumbnail = thumbnail ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                    hashtags = tags
+                ))
             }
         }
         val merged = (fetched + fallbackVideos).distinctBy { it.id }.take(30)
         VideoLoadResult(merged, if (fetched.isEmpty()) "Showing featured videos while the channel feed is unavailable." else null)
     } catch (e: Exception) {
-        VideoLoadResult(fallbackVideos, "Showing featured videos. Live channel list could not be refreshed: ${e.localizedMessage ?: e.javaClass.simpleName}")
+        VideoLoadResult(fallbackVideos, "Showing featured videos. Live channel list could not be refreshed: \${e.localizedMessage ?: e.javaClass.simpleName}")
     } finally {
         connection?.disconnect()
     }
 }
-
 
 private val appleAlbumToTrackId = mapOf(
     1696160806L to 1,
@@ -188,7 +230,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.1.0")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.1.1")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -296,7 +338,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.1.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.1.1", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
@@ -399,7 +441,9 @@ fun DJRahatApp() {
                         if (selectedVideo != null) item {
                             Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(selectedVideo!!.title, color=Color.White, fontSize=15.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                    Text("NOW PLAYING", color=Red, fontSize=9.sp, fontWeight=FontWeight.Bold, letterSpacing=1.2.sp)
+                                    Text(selectedVideo!!.title, color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                    if (selectedVideo!!.hashtags.isNotBlank()) Text(selectedVideo!!.hashtags, color=Muted, fontSize=10.sp, maxLines=2, overflow=TextOverflow.Ellipsis)
                                     Text(selectedVideo!!.published.ifBlank { "DJ Rahat • Official video" }, color=Muted, fontSize=10.sp)
                                 }
                                 Spacer(Modifier.width(1.dp))
@@ -1066,54 +1110,66 @@ private fun SpotifyArtistPlayer() {
 private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
     var isLoading by remember(video.id) { mutableStateOf(true) }
     var loadError by remember(video.id) { mutableStateOf<String?>(null) }
-    var playerWebView by remember(video.id) { mutableStateOf<WebView?>(null) }
 
-    // YouTube requires the app's registered Android application ID in the HTTP Referer.
-    // For a WebView without a bundled local HTML page, YouTube's documented method is
-    // loadUrl(embedUrl, additionalHttpHeaders), not a nested iframe inside loadDataWithBaseURL.
     val referer = "$YOUTUBE_APP_ORIGIN/"
-    val requestHeaders = remember { mapOf("Referer" to referer) }
-    val embedUrl = remember(video.id, playRequest) {
-        Uri.Builder()
-            .scheme("https")
-            .authority("www.youtube.com")
-            .appendPath("embed")
-            .appendPath(video.id)
-            .appendQueryParameter("playsinline", "1")
-            .appendQueryParameter("rel", "0")
-            .appendQueryParameter("enablejsapi", "1")
-            .appendQueryParameter("origin", YOUTUBE_APP_ORIGIN)
-            .appendQueryParameter("widget_referrer", referer)
-            .apply { if (playRequest > 0) appendQueryParameter("autoplay", "1") }
-            .build()
-            .toString()
+    val html = remember(video.id, playRequest) {
+        val autoplay = if (playRequest > 0) "1" else "0"
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+          <meta name="referrer" content="strict-origin-when-cross-origin">
+          <style>
+            html, body {
+              margin: 0; padding: 0; width: 100%; height: 100%;
+              overflow: hidden; background: #000;
+            }
+            #player {
+              position: absolute; inset: 0; width: 100%; height: 100%;
+              border: 0; background: #000;
+            }
+            iframe {
+              position: absolute; inset: 0; width: 100%; height: 100%;
+              border: 0; background: #000;
+            }
+          </style>
+        </head>
+        <body>
+          <iframe id="player"
+            src="https://www.youtube.com/embed/\${video.id}?autoplay=\${autoplay}&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
+            title="\${video.title.replace("\"", "&quot;")}"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowfullscreen>
+          </iframe>
+        </body>
+        </html>
+        """.trimIndent()
     }
 
     Box(
         Modifier.fillMaxWidth()
             .height(270.dp)
-            .clip(RoundedCornerShape(18.dp))
             .background(Color.Black)
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
-                    playerWebView = this
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.databaseEnabled = true
                     settings.loadsImagesAutomatically = true
                     settings.javaScriptCanOpenWindowsAutomatically = false
                     settings.setSupportMultipleWindows(false)
-                    // The user has tapped a video row in the app; allow its requested autoplay.
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
-                    // Keep Android's default WebView user agent so the app is not disguised
-                    // as a regular browser and Android WebView integrity can be identified.
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    setBackgroundColor(android.graphics.Color.BLACK)
 
                     webChromeClient = object : WebChromeClient() {
                         private var fullscreenView: View? = null
@@ -1188,61 +1244,31 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
                             }
                         }
 
-                        private fun keepPlaybackInsideApp(view: WebView, uri: Uri): Boolean {
-                            val scheme = uri.scheme?.lowercase()
-                            if (scheme != "http" && scheme != "https") return true
-
-                            val host = uri.host?.lowercase().orEmpty()
-                            val isYouTubeHost = host == "youtube.com" || host.endsWith(".youtube.com")
-
-                            // Keep "Watch on YouTube" navigation in this WebView by reloading
-                            // the requested ID as an embedded player with the required Referer.
-                            if (isYouTubeHost && uri.path == "/watch") {
-                                val nextId = uri.getQueryParameter("v")
-                                if (!nextId.isNullOrBlank()) {
-                                    val nextUrl = Uri.Builder()
-                                        .scheme("https")
-                                        .authority("www.youtube.com")
-                                        .appendPath("embed")
-                                        .appendPath(nextId)
-                                        .appendQueryParameter("playsinline", "1")
-                                        .appendQueryParameter("rel", "0")
-                                        .appendQueryParameter("enablejsapi", "1")
-                                        .appendQueryParameter("origin", YOUTUBE_APP_ORIGIN)
-                                        .appendQueryParameter("widget_referrer", referer)
-                                        .build()
-                                        .toString()
-                                    isLoading = true
-                                    loadError = null
-                                    view.loadUrl(nextUrl, requestHeaders)
-                                    return true
-                                }
-                            }
-                            return false
-                        }
-
                         override fun shouldOverrideUrlLoading(
                             view: WebView,
                             request: android.webkit.WebResourceRequest
-                        ): Boolean = keepPlaybackInsideApp(view, request.url)
+                        ): Boolean {
+                            val scheme = request.url.scheme?.lowercase()
+                            return scheme != "http" && scheme != "https"
+                        }
 
                         @Suppress("DEPRECATION")
-                        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
-                            keepPlaybackInsideApp(view, Uri.parse(url))
+                        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                            val scheme = Uri.parse(url).scheme?.lowercase()
+                            return scheme != "http" && scheme != "https"
+                        }
                     }
 
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    tag = "${video.id}:$playRequest"
-                    // Directly load the YouTube embed page and explicitly set the app Referer.
-                    loadUrl(embedUrl, requestHeaders)
+                    tag = "\${video.id}:$playRequest"
+                    loadDataWithBaseURL(referer, html, "text/html", "UTF-8", null)
                 }
             },
             update = { view ->
-                if (view.tag != "${video.id}:$playRequest") {
-                    view.tag = "${video.id}:$playRequest"
+                if (view.tag != "\${video.id}:$playRequest") {
+                    view.tag = "\${video.id}:$playRequest"
                     isLoading = true
                     loadError = null
-                    view.loadUrl(embedUrl, requestHeaders)
+                    view.loadDataWithBaseURL(referer, html, "text/html", "UTF-8", null)
                 }
             }
         )
@@ -1257,10 +1283,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
         }
 
         loadError?.let { message ->
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = Color(0xFF171313)
-            ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF171313)) {
                 Column(
                     Modifier.fillMaxSize().padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1271,18 +1294,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
                     Text("Video could not be loaded", color = Color.White, fontWeight = FontWeight.Bold)
                     Text(message, color = Muted, fontSize = 11.sp)
                     Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = {
-                            isLoading = true
-                            loadError = null
-                            playerWebView?.loadUrl(embedUrl, requestHeaders)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Red)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Retry")
-                    }
+                    Text("Check your internet connection and try selecting the video again.", color = Muted, fontSize = 10.sp)
                 }
             }
         }
@@ -1313,8 +1325,9 @@ private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit)
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 Text(video.title, color=Color.White, fontSize=12.sp, fontWeight=FontWeight.SemiBold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                if (video.hashtags.isNotBlank()) Text(video.hashtags, color=Muted, fontSize=9.sp, maxLines=1, overflow=TextOverflow.Ellipsis)
                 Text(video.published.ifBlank { "DJ Rahat • Official video" }, color=Muted, fontSize=10.sp)
-                Text(if (selected) "NOW PLAYING" else "PLAY INSIDE APP", color=if(selected) Red else Muted, fontSize=8.sp, letterSpacing=1.sp, fontWeight=FontWeight.Bold)
+                Text(if (selected) "NOW PLAYING" else "TAP TO PLAY", color=if(selected) Red else Muted, fontSize=8.sp, letterSpacing=1.sp, fontWeight=FontWeight.Bold)
             }
         }
     }
