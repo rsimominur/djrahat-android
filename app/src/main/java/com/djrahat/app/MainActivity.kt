@@ -1002,7 +1002,11 @@ private fun PlayerSheet(t:Track,all:List<Track>,c:MediaController?,playing:Boole
                     Icon(Icons.Default.Shuffle,null,tint=if(c?.shuffleModeEnabled==true)Red else Color.White,modifier=Modifier.size(25.dp))
                 }
                 IconButton(onClick={
-                    if (c?.currentMediaItem == null) play(t, all, c) else c?.seekToPreviousMediaItem()
+                    if (c?.currentMediaItem == null) {
+                        val index = all.indexOfFirst { it.id == t.id }
+                        val previous = all.getOrNull((index - 1).coerceAtLeast(0)) ?: t
+                        play(previous, all, c)
+                    } else c?.seekToPreviousMediaItem()
                 }) {
                     Icon(Icons.Default.SkipPrevious,null,tint=Color.White,modifier=Modifier.size(33.dp))
                 }
@@ -1017,7 +1021,11 @@ private fun PlayerSheet(t:Track,all:List<Track>,c:MediaController?,playing:Boole
                     Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(40.dp))
                 }
                 IconButton(onClick={
-                    if (c?.currentMediaItem == null) play(t, all, c) else c?.seekToNextMediaItem()
+                    if (c?.currentMediaItem == null) {
+                        val index = all.indexOfFirst { it.id == t.id }
+                        val next = all.getOrNull((index + 1) % all.size.coerceAtLeast(1)) ?: t
+                        play(next, all, c)
+                    } else c?.seekToNextMediaItem()
                 }) {
                     Icon(Icons.Default.SkipNext,null,tint=Color.White,modifier=Modifier.size(33.dp))
                 }
