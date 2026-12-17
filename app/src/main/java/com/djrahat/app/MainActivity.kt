@@ -185,7 +185,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.6")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.7")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -290,7 +290,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.0.6", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.0.7", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
