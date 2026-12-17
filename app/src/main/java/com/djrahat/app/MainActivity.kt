@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +55,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -186,7 +188,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.9")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.1.0")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -230,6 +232,9 @@ fun DJRahatApp() {
     var videosLoading by remember { mutableStateOf(true) }
     var videosError by remember { mutableStateOf<String?>(null) }
     var selectedVideo by remember { mutableStateOf<ArtistVideo?>(null) }
+    var videoPlayRequest by remember { mutableIntStateOf(0) }
+    val videoListState = rememberLazyListState()
+    val uiScope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("Home") }
@@ -282,7 +287,7 @@ fun DJRahatApp() {
             }
         }) { inset ->
             Column(Modifier.fillMaxSize().padding(inset)) {
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                LazyColumn(state = videoListState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -291,7 +296,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.0.9", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.1.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
@@ -390,7 +395,7 @@ fun DJRahatApp() {
                         }
                     } else if (tab == "Videos") {
                         item { Heading("DJ Rahat Videos", "Watch official music videos inside the app") }
-                        if (selectedVideo != null) item { YoutubeVideoPlayer(selectedVideo!!) }
+                        if (selectedVideo != null) item { YoutubeVideoPlayer(selectedVideo!!, videoPlayRequest) }
                         if (selectedVideo != null) item {
                             Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -405,7 +410,15 @@ fun DJRahatApp() {
                         if (videos.isEmpty() && !videosLoading) {
                             item { Notice(videosError ?: "Could not load official videos. Check your internet connection.") }
                         } else items(videos, key={ "video-${it.id}" }) { video ->
-                            VideoRow(video, selectedVideo?.id == video.id) { selectedVideo = video }
+                            VideoRow(video, selectedVideo?.id == video.id) {
+                                // A tap on any video should select it, start playback, and bring
+                                // the player into view automatically.
+                                selectedVideo = video
+                                videoPlayRequest += 1
+                                uiScope.launch {
+                                    videoListState.animateScrollToItem(2)
+                                }
+                            }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
                     } else if (tab == "About") {
@@ -1050,7 +1063,7 @@ private fun SpotifyArtistPlayer() {
 
 
 @Composable
-private fun YoutubeVideoPlayer(video: ArtistVideo) {
+private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
     var isLoading by remember(video.id) { mutableStateOf(true) }
     var loadError by remember(video.id) { mutableStateOf<String?>(null) }
     var playerWebView by remember(video.id) { mutableStateOf<WebView?>(null) }
@@ -1060,7 +1073,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
     // loadUrl(embedUrl, additionalHttpHeaders), not a nested iframe inside loadDataWithBaseURL.
     val referer = "$YOUTUBE_APP_ORIGIN/"
     val requestHeaders = remember { mapOf("Referer" to referer) }
-    val embedUrl = remember(video.id) {
+    val embedUrl = remember(video.id, playRequest) {
         Uri.Builder()
             .scheme("https")
             .authority("www.youtube.com")
@@ -1071,6 +1084,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
             .appendQueryParameter("enablejsapi", "1")
             .appendQueryParameter("origin", YOUTUBE_APP_ORIGIN)
             .appendQueryParameter("widget_referrer", referer)
+            .apply { if (playRequest > 0) appendQueryParameter("autoplay", "1") }
             .build()
             .toString()
     }
@@ -1092,7 +1106,8 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
                     settings.loadsImagesAutomatically = true
                     settings.javaScriptCanOpenWindowsAutomatically = false
                     settings.setSupportMultipleWindows(false)
-                    settings.mediaPlaybackRequiresUserGesture = true
+                    // The user has tapped a video row in the app; allow its requested autoplay.
+                    settings.mediaPlaybackRequiresUserGesture = false
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
@@ -1217,14 +1232,14 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
                     }
 
                     setBackgroundColor(android.graphics.Color.BLACK)
-                    tag = video.id
+                    tag = "${video.id}:$playRequest"
                     // Directly load the YouTube embed page and explicitly set the app Referer.
                     loadUrl(embedUrl, requestHeaders)
                 }
             },
             update = { view ->
-                if (view.tag != video.id) {
-                    view.tag = video.id
+                if (view.tag != "${video.id}:$playRequest") {
+                    view.tag = "${video.id}:$playRequest"
                     isLoading = true
                     loadError = null
                     view.loadUrl(embedUrl, requestHeaders)
