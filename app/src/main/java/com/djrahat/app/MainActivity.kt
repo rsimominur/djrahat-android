@@ -26,6 +26,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -44,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1090,14 +1092,27 @@ private fun SpotifyArtistPlayer() {
 
 @Composable
 private fun DeviceVideoRow(video: LocalVideo, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val thumbnail by produceState<android.graphics.Bitmap?>(initialValue=null, key1=video.uri) {
+        value = withContext(Dispatchers.IO) { loadVideoFrame(context, video.uri) }
+    }
     Surface(color=Panel, shape=RoundedCornerShape(14.dp), modifier=Modifier.fillMaxWidth().clickable(onClick=onClick)) {
         Row(Modifier.padding(10.dp), verticalAlignment=Alignment.CenterVertically) {
-            Box(
-                Modifier.size(width=104.dp, height=68.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF3A1018), Color(0xFF151017)))),
-                contentAlignment=Alignment.Center
-            ) {
-                Icon(Icons.Default.PlayCircleFilled, null, tint=Color.White, modifier=Modifier.size(34.dp))
+            if (thumbnail != null) {
+                Image(
+                    bitmap=thumbnail!!.asImageBitmap(),
+                    contentDescription=video.title,
+                    contentScale=ContentScale.Crop,
+                    modifier=Modifier.size(width=104.dp, height=68.dp).clip(RoundedCornerShape(10.dp))
+                )
+            } else {
+                Box(
+                    Modifier.size(width=104.dp, height=68.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF3A1018), Color(0xFF151017)))),
+                    contentAlignment=Alignment.Center
+                ) {
+                    Icon(Icons.Default.PlayCircleFilled, null, tint=Color.White, modifier=Modifier.size(34.dp))
+                }
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
