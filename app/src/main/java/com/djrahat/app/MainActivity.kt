@@ -68,6 +68,7 @@ private val Muted = Color(0xFFAAA2A2)
 private const val SITE = "https://djrahat.com/"
 private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
 private const val YOUTUBE = "https://www.youtube.com/@djrahat"
+private const val YOUTUBE_APP_ORIGIN = "https://com.djrahat.app"
 private const val SUPABASE_URL = "https://vegpurufaspkcdeilnnv.supabase.co"
 private const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlZ3B1cnVmYXNwa2NkZWlsbm52Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwOTI3MjcsImV4cCI6MjA3OTY2ODcyN30.-46t4N26GThk2Bkzz91VsZoNdE3Fvlz4En0tePFX22w"
 
@@ -185,7 +186,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.7")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.8")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -290,7 +291,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.0.7", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.0.8", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
@@ -1056,7 +1057,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
         <html>
         <head>
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-          <meta name="referrer" content="origin">
+          <meta name="referrer" content="strict-origin-when-cross-origin">
           <style>
             html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#080808; }
             iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
@@ -1064,9 +1065,9 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
         </head>
         <body>
           <iframe
-            src="https://www.youtube-nocookie.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
+            src="https://www.youtube.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
             title="DJ Rahat official video"
-            referrerpolicy="origin"
+            referrerpolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowfullscreen>
           </iframe>
@@ -1075,7 +1076,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
         """.trimIndent()
     }
     AndroidView(
-        modifier=Modifier.fillMaxWidth().height(238.dp).clip(RoundedCornerShape(18.dp)),
+        modifier=Modifier.fillMaxWidth().height(270.dp).clip(RoundedCornerShape(18.dp)),
         factory={ context ->
             WebView(context).apply {
                 settings.javaScriptEnabled = true
@@ -1138,7 +1139,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
                         if (isYouTubeHost && uri.path == "/watch") {
                             val videoId = uri.getQueryParameter("v")
                             if (!videoId.isNullOrBlank()) {
-                                view.loadUrl("https://www.youtube-nocookie.com/embed/${Uri.encode(videoId)}?playsinline=1&rel=0&modestbranding=1")
+                                view.loadUrl("https://www.youtube.com/embed/${Uri.encode(videoId)}?playsinline=1&rel=0&modestbranding=1&origin=https%3A%2F%2Fcom.djrahat.app")
                                 return true
                             }
                         }
@@ -1158,16 +1159,16 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
                 }
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 setBackgroundColor(android.graphics.Color.BLACK)
-                // A secure base URL gives the YouTube iframe a non-empty HTTP Referer.
-                // We use the official artist domain, with origin restricted to that domain.
-                loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
+                // YouTube requires the WebView Referer to identify this Android app by its
+                // registered package/application ID, not by the public artist website.
+                loadDataWithBaseURL("$YOUTUBE_APP_ORIGIN/", html, "text/html", "UTF-8", null)
                 tag = video.id
             }
         },
         update={ view ->
             if (view.tag != video.id) {
                 view.tag = video.id
-                view.loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
+                view.loadDataWithBaseURL("$YOUTUBE_APP_ORIGIN/", html, "text/html", "UTF-8", null)
             }
         }
     )
