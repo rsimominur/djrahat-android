@@ -1,5 +1,6 @@
 package com.djrahat.app
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -1070,7 +1071,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
         </head>
         <body>
           <iframe
-            src="https://www.youtube.com/embed/\${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
+            src="https://www.youtube.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
             title="DJ Rahat official video"
             referrerpolicy="origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
