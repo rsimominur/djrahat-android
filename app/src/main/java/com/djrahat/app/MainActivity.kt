@@ -1137,8 +1137,8 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
         </head>
         <body>
           <iframe id="player"
-            src="https://www.youtube.com/embed/\${video.id}?autoplay=\${autoplay}&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
-            title="\${video.title.replace("\"", "&quot;")}"
+            src="https://www.youtube.com/embed/${video.id}?autoplay=${autoplay}&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
+            title="${video.title.replace("\"", "&quot;")}"
             referrerpolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowfullscreen>
@@ -1259,13 +1259,13 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
                         }
                     }
 
-                    tag = "\${video.id}:$playRequest"
+                    tag = "${video.id}:$playRequest"
                     loadDataWithBaseURL(referer, html, "text/html", "UTF-8", null)
                 }
             },
             update = { view ->
-                if (view.tag != "\${video.id}:$playRequest") {
-                    view.tag = "\${video.id}:$playRequest"
+                if (view.tag != "${video.id}:$playRequest") {
+                    view.tag = "${video.id}:$playRequest"
                     isLoading = true
                     loadError = null
                     view.loadDataWithBaseURL(referer, html, "text/html", "UTF-8", null)
