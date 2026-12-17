@@ -3,6 +3,9 @@ package com.djrahat.app
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -339,7 +342,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.1.4", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.1.5", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -519,15 +522,27 @@ fun DJRahatApp() {
                             item { Notice(videosError ?: "Could not load official videos. Check your internet connection.") }
                         } else items(videos, key={ "video-${it.id}" }) { video ->
                             VideoRow(video, selectedVideo?.id == video.id) {
-                                // Keep playback inside DJ Rahat, but host the WebView in a
-                                // native Activity rather than inside the scrolling Compose tree.
+                                // Pause music, then open YouTube’s official embedded player in an
+                                // OS-provided Custom Tab. This stays in DJ Rahat’s task and avoids
+                                // the Samsung WebView video-surface failure seen on some devices.
                                 controller?.pause()
                                 selectedVideo = video
-                                ctx.startActivity(
-                                    Intent(ctx, YoutubePlayerActivity::class.java)
-                                        .putExtra(YoutubePlayerActivity.EXTRA_VIDEO_ID, video.id)
-                                        .putExtra(YoutubePlayerActivity.EXTRA_VIDEO_TITLE, video.title)
-                                )
+                                val browserPackage = CustomTabsClient.getPackageName(ctx, null)
+                                if (browserPackage.isNullOrBlank()) {
+                                    Toast.makeText(ctx, "Please install or update Chrome or Samsung Internet to play videos.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    val embedUrl = Uri.parse(
+                                        "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0"
+                                    )
+                                    val customTab = CustomTabsIntent.Builder()
+                                        .setToolbarColor(android.graphics.Color.BLACK)
+                                        .setShowTitle(false)
+                                        .setUrlBarHidingEnabled(true)
+                                        .build()
+                                    // Pin to the browser provider, not the YouTube app.
+                                    customTab.intent.setPackage(browserPackage)
+                                    customTab.launchUrl(ctx, embedUrl)
+                                }
                             }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
