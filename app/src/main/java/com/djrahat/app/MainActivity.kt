@@ -186,7 +186,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.8")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.9")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -291,7 +291,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.0.8", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.0.9", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
@@ -1051,129 +1051,228 @@ private fun SpotifyArtistPlayer() {
 
 @Composable
 private fun YoutubeVideoPlayer(video: ArtistVideo) {
-    val html = remember(video.id) {
-        """
-        <!doctype html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-          <meta name="referrer" content="strict-origin-when-cross-origin">
-          <style>
-            html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#080808; }
-            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
-          </style>
-        </head>
-        <body>
-          <iframe
-            src="https://www.youtube.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
-            title="DJ Rahat official video"
-            referrerpolicy="strict-origin-when-cross-origin"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowfullscreen>
-          </iframe>
-        </body>
-        </html>
-        """.trimIndent()
+    var isLoading by remember(video.id) { mutableStateOf(true) }
+    var loadError by remember(video.id) { mutableStateOf<String?>(null) }
+    var playerWebView by remember(video.id) { mutableStateOf<WebView?>(null) }
+
+    // YouTube requires the app's registered Android application ID in the HTTP Referer.
+    // For a WebView without a bundled local HTML page, YouTube's documented method is
+    // loadUrl(embedUrl, additionalHttpHeaders), not a nested iframe inside loadDataWithBaseURL.
+    val referer = "$YOUTUBE_APP_ORIGIN/"
+    val requestHeaders = remember { mapOf("Referer" to referer) }
+    val embedUrl = remember(video.id) {
+        Uri.Builder()
+            .scheme("https")
+            .authority("www.youtube.com")
+            .appendPath("embed")
+            .appendPath(video.id)
+            .appendQueryParameter("playsinline", "1")
+            .appendQueryParameter("rel", "0")
+            .appendQueryParameter("enablejsapi", "1")
+            .appendQueryParameter("origin", YOUTUBE_APP_ORIGIN)
+            .appendQueryParameter("widget_referrer", referer)
+            .build()
+            .toString()
     }
-    AndroidView(
-        modifier=Modifier.fillMaxWidth().height(270.dp).clip(RoundedCornerShape(18.dp)),
-        factory={ context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.databaseEnabled = true
-                settings.loadsImagesAutomatically = true
-                // Do not allow the embedded player to open browser/app windows.
-                settings.javaScriptCanOpenWindowsAutomatically = false
-                settings.setSupportMultipleWindows(false)
-                settings.mediaPlaybackRequiresUserGesture = true
-                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                settings.userAgentString = settings.userAgentString.replace("; wv", "")
-                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                webChromeClient = object : WebChromeClient() {
-                    private var fullscreenView: View? = null
-                    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
-                    private var originalSystemUi = 0
-                    override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
-                        val activity = context as? Activity ?: return
-                        if (fullscreenView != null) {
-                            callback.onCustomViewHidden()
-                            return
+
+    Box(
+        Modifier.fillMaxWidth()
+            .height(270.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black)
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                    playerWebView = this
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.databaseEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.javaScriptCanOpenWindowsAutomatically = false
+                    settings.setSupportMultipleWindows(false)
+                    settings.mediaPlaybackRequiresUserGesture = true
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    // Keep Android's default WebView user agent so the app is not disguised
+                    // as a regular browser and Android WebView integrity can be identified.
+                    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                    webChromeClient = object : WebChromeClient() {
+                        private var fullscreenView: View? = null
+                        private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+                        private var originalSystemUi = 0
+
+                        override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                            val activity = context as? Activity ?: run {
+                                callback.onCustomViewHidden()
+                                return
+                            }
+                            if (fullscreenView != null) {
+                                callback.onCustomViewHidden()
+                                return
+                            }
+                            fullscreenView = view
+                            fullscreenCallback = callback
+                            val decor = activity.window.decorView as ViewGroup
+                            originalSystemUi = decor.systemUiVisibility
+                            decor.addView(view, ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            ))
+                            decor.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+                                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                         }
-                        fullscreenView = view
-                        fullscreenCallback = callback
-                        val decor = activity.window.decorView as ViewGroup
-                        originalSystemUi = decor.systemUiVisibility
-                        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                        decor.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-                            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    }
-                    override fun onHideCustomView() {
-                        val activity = context as? Activity ?: return
-                        val decor = activity.window.decorView as ViewGroup
-                        fullscreenView?.let { decor.removeView(it) }
-                        fullscreenView = null
-                        decor.systemUiVisibility = originalSystemUi
-                        fullscreenCallback?.onCustomViewHidden()
-                        fullscreenCallback = null
-                    }
-                }
-                webViewClient = object : WebViewClient() {
-                    private fun keepPlaybackInApp(view: WebView, uri: Uri): Boolean {
-                        val scheme = uri.scheme?.lowercase()
-                        // Block YouTube deep links that would hand playback to the YouTube app.
-                        if (scheme == "intent" || scheme == "market" || scheme == "vnd.youtube") return true
 
-                        val host = uri.host?.lowercase().orEmpty()
-                        val isYouTubeHost = host == "youtube.com" || host.endsWith(".youtube.com") ||
-                            host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
+                        override fun onHideCustomView() {
+                            val activity = context as? Activity ?: return
+                            val decor = activity.window.decorView as ViewGroup
+                            fullscreenView?.let { decor.removeView(it) }
+                            fullscreenView = null
+                            decor.systemUiVisibility = originalSystemUi
+                            fullscreenCallback?.onCustomViewHidden()
+                            fullscreenCallback = null
+                        }
+                    }
 
-                        // If YouTube tries to leave the embed for a watch page, stay on the
-                        // selected video and load its embedded player inside this WebView.
-                        if (isYouTubeHost && uri.path == "/watch") {
-                            val videoId = uri.getQueryParameter("v")
-                            if (!videoId.isNullOrBlank()) {
-                                view.loadUrl("https://www.youtube.com/embed/${Uri.encode(videoId)}?playsinline=1&rel=0&modestbranding=1&origin=https%3A%2F%2Fcom.djrahat.app")
-                                return true
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                            isLoading = true
+                            loadError = null
+                        }
+
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            isLoading = false
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView,
+                            request: android.webkit.WebResourceRequest,
+                            error: android.webkit.WebResourceError
+                        ) {
+                            if (request.isForMainFrame) {
+                                isLoading = false
+                                loadError = "Network error " + error.errorCode + ": " + error.description
                             }
                         }
 
-                        // Normal HTTPS requests continue in this WebView. No ACTION_VIEW is used.
-                        return false
+                        override fun onReceivedHttpError(
+                            view: WebView,
+                            request: android.webkit.WebResourceRequest,
+                            errorResponse: android.webkit.WebResourceResponse
+                        ) {
+                            if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                                isLoading = false
+                                loadError = "YouTube returned HTTP " + errorResponse.statusCode
+                            }
+                        }
+
+                        private fun keepPlaybackInsideApp(view: WebView, uri: Uri): Boolean {
+                            val scheme = uri.scheme?.lowercase()
+                            if (scheme != "http" && scheme != "https") return true
+
+                            val host = uri.host?.lowercase().orEmpty()
+                            val isYouTubeHost = host == "youtube.com" || host.endsWith(".youtube.com")
+
+                            // Keep "Watch on YouTube" navigation in this WebView by reloading
+                            // the requested ID as an embedded player with the required Referer.
+                            if (isYouTubeHost && uri.path == "/watch") {
+                                val nextId = uri.getQueryParameter("v")
+                                if (!nextId.isNullOrBlank()) {
+                                    val nextUrl = Uri.Builder()
+                                        .scheme("https")
+                                        .authority("www.youtube.com")
+                                        .appendPath("embed")
+                                        .appendPath(nextId)
+                                        .appendQueryParameter("playsinline", "1")
+                                        .appendQueryParameter("rel", "0")
+                                        .appendQueryParameter("enablejsapi", "1")
+                                        .appendQueryParameter("origin", YOUTUBE_APP_ORIGIN)
+                                        .appendQueryParameter("widget_referrer", referer)
+                                        .build()
+                                        .toString()
+                                    isLoading = true
+                                    loadError = null
+                                    view.loadUrl(nextUrl, requestHeaders)
+                                    return true
+                                }
+                            }
+                            return false
+                        }
+
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView,
+                            request: android.webkit.WebResourceRequest
+                        ): Boolean = keepPlaybackInsideApp(view, request.url)
+
+                        @Suppress("DEPRECATION")
+                        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                            keepPlaybackInsideApp(view, Uri.parse(url))
                     }
 
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: android.webkit.WebResourceRequest
-                    ): Boolean = keepPlaybackInApp(view, request.url)
-
-                    @Suppress("DEPRECATION")
-                    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
-                        keepPlaybackInApp(view, Uri.parse(url))
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    tag = video.id
+                    // Directly load the YouTube embed page and explicitly set the app Referer.
+                    loadUrl(embedUrl, requestHeaders)
                 }
-                setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                setBackgroundColor(android.graphics.Color.BLACK)
-                // YouTube requires the WebView Referer to identify this Android app by its
-                // registered package/application ID, not by the public artist website.
-                loadDataWithBaseURL("$YOUTUBE_APP_ORIGIN/", html, "text/html", "UTF-8", null)
-                tag = video.id
+            },
+            update = { view ->
+                if (view.tag != video.id) {
+                    view.tag = video.id
+                    isLoading = true
+                    loadError = null
+                    view.loadUrl(embedUrl, requestHeaders)
+                }
             }
-        },
-        update={ view ->
-            if (view.tag != video.id) {
-                view.tag = video.id
-                view.loadDataWithBaseURL("$YOUTUBE_APP_ORIGIN/", html, "text/html", "UTF-8", null)
+        )
+
+        if (isLoading && loadError == null) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = Red)
             }
         }
-    )
-}
 
+        loadError?.let { message ->
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = Color(0xFF171313)
+            ) {
+                Column(
+                    Modifier.fillMaxSize().padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = Red, modifier = Modifier.size(30.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Video could not be loaded", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(message, color = Muted, fontSize = 11.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            isLoading = true
+                            loadError = null
+                            playerWebView?.loadUrl(embedUrl, requestHeaders)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Red)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Retry")
+                    }
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit) {
     Surface(
