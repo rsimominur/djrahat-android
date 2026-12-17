@@ -195,7 +195,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.3")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.0.4")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -335,7 +335,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.0.3", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.0.4", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
@@ -764,7 +764,7 @@ private fun AboutArtistSection() {
         Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             ArtistStat("20+ YEARS", "Music career", Modifier.weight(1f))
             ArtistStat("10+ COUNTRIES", "Global performances", Modifier.weight(1f))
-            ArtistStat("1.31M+", "YouTube subscribers", Modifier.weight(1f))
+            ArtistStat("1M+", "YouTube subscriber milestone", Modifier.weight(1f))
         }
 
         Text("ARTIST INFORMATION", color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold)
@@ -838,10 +838,7 @@ private fun AboutArtistSection() {
         LinkRow("Official website", "djrahat.com", Icons.Default.Language) { open(context, SITE) }
         LinkRow("YouTube Official Artist Channel", "Videos, mixes and releases", Icons.Default.PlayCircle) { open(context, YOUTUBE) }
         LinkRow("Facebook", "Official artist page", Icons.Default.Facebook) { open(context, "https://www.facebook.com/vdjrahat") }
-        LinkRow("Instagram", "@vdjrahat", Icons.Default.CameraAlt) { open(context, "https://www.instagram.com/vdjrahat/") }
-        LinkRow("X / Twitter", "@vdjrahat", Icons.Default.Public) { open(context, "https://twitter.com/vdjrahat") }
-        LinkRow("SoundCloud", "DJ Rahat music profile", Icons.Default.GraphicEq) { open(context, "https://soundcloud.com/vdjrahat") }
-        LinkRow("Wikipedia", "Public artist biography", Icons.Default.MenuBook) { open(context, "https://en.wikipedia.org/wiki/DJ_Rahat") }
+        LinkRow("Wikipedia", "Artist biography and references", Icons.Default.MenuBook) { open(context, "https://en.wikipedia.org/wiki/DJ_Rahat") }
         LinkRow("Spotify", "Listen to DJ Rahat", Icons.Default.MusicNote) { open(context, SPOTIFY) }
         LinkRow("Apple Music", "DJ Rahat artist catalogue", Icons.Default.LibraryMusic) { open(context, "https://music.apple.com/us/artist/dj-rahat/584667214") }
         LinkRow("Deezer", "DJ Rahat artist catalogue", Icons.Default.GraphicEq) { open(context, "https://www.deezer.com/us/artist/4243713") }
