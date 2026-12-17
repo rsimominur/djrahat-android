@@ -1,18 +1,12 @@
 package com.djrahat.app
 
-import android.Manifest
-import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.View
 import android.view.ViewGroup
@@ -26,7 +20,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -45,12 +38,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,9 +48,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -242,36 +229,6 @@ fun DJRahatApp() {
     var videosLoading by remember { mutableStateOf(true) }
     var videosError by remember { mutableStateOf<String?>(null) }
     var selectedVideo by remember { mutableStateOf<ArtistVideo?>(null) }
-    var deviceVideos by remember { mutableStateOf<List<LocalVideo>>(emptyList()) }
-    var selectedDeviceVideo by remember { mutableStateOf<LocalVideo?>(null) }
-    val videoReadPermission = remember {
-        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO
-        else Manifest.permission.READ_EXTERNAL_STORAGE
-    }
-    var hasVideoPermission by remember {
-        mutableStateOf(ctx.checkSelfPermission(videoReadPermission) == PackageManager.PERMISSION_GRANTED)
-    }
-    val videoPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        hasVideoPermission = granted
-    }
-    val videoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val data = result.data
-            val chosen = mutableListOf<Uri>()
-            data?.clipData?.let { clip ->
-                for (index in 0 until clip.itemCount) chosen += clip.getItemAt(index).uri
-            } ?: data?.data?.let { chosen += it }
-            chosen.forEach { uri ->
-                runCatching {
-                    ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            }
-            if (chosen.isNotEmpty()) {
-                val picked = chosen.map { loadVideoInfo(ctx, it) }
-                deviceVideos = (deviceVideos + picked).distinctBy { it.uri }
-            }
-        }
-    }
     var loading by remember { mutableStateOf(true) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("Home") }
@@ -312,11 +269,6 @@ fun DJRahatApp() {
         videosError = result.error
         selectedVideo = result.videos.firstOrNull()
         videosLoading = false
-    }
-    LaunchedEffect(tab, hasVideoPermission) {
-        if (tab == "Videos" && hasVideoPermission) {
-            deviceVideos = withContext(Dispatchers.IO) { loadDeviceVideos(ctx) }
-        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
@@ -436,67 +388,17 @@ fun DJRahatApp() {
                             item { Notice(libraryError ?: "The online music catalogue is not available yet.") }
                         }
                     } else if (tab == "Videos") {
-                        item { Heading("Videos on this device", "Play video files stored on your phone") }
-                        if (!hasVideoPermission) {
-                            item {
-                                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    Notice("Allow video access to show your phone's video files here. You can also choose individual files without granting full library access.")
-                                    Button(onClick={ videoPermissionLauncher.launch(videoReadPermission) }, colors=ButtonDefaults.buttonColors(containerColor=Red)) {
-                                        Icon(Icons.Default.VideoLibrary, null)
-                                        Spacer(Modifier.width(7.dp))
-                                        Text("Allow video access")
-                                    }
-                                }
-                            }
-                        } else if (deviceVideos.isEmpty()) {
-                            item { Notice("No video files found on this device. Choose videos from folders to add them to this list.") }
-                        }
-                        if (deviceVideos.isNotEmpty()) {
-                            items(deviceVideos, key={ "device-${it.uri}" }) { video ->
-                                DeviceVideoRow(video) { selectedDeviceVideo = video }
-                            }
-                        }
-                        item {
-                            OutlinedButton(
-                                onClick={
-                                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                        addCategory(Intent.CATEGORY_OPENABLE)
-                                        type = "video/*"
-                                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                                    }
-                                    videoPickerLauncher.launch(picker)
-                                },
-                                modifier=Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.FolderOpen, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Browse video files")
-                            }
-                        }
-                        item { HorizontalDivider(color=Color.White.copy(alpha=.10f)) }
-                        item { Heading("DJ Rahat Official Videos", "Latest music videos from the official channel") }
-                        if (selectedVideo != null) item { YoutubeVideoPlayer(selectedVideo!!) }
-                        if (selectedVideo != null) item {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(selectedVideo!!.title, color=Color.White, fontSize=15.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
-                                    Text(selectedVideo!!.published.ifBlank { "Official DJ Rahat channel" }, color=Muted, fontSize=10.sp)
-                                }
-                                IconButton(onClick={open(ctx, "https://www.youtube.com/watch?v=${selectedVideo!!.id}")}) {
-                                    Icon(Icons.Default.OpenInNew, "Open on YouTube", tint=Red)
-                                }
-                            }
-                        }
-                        item { Heading("Latest videos", "${videos.size} videos from DJ Rahat") }
+                        item { Heading("DJ Rahat Videos", "Official YouTube videos • Tap to watch") }
                         if (videosLoading) item { LinearProgressIndicator(color=Red, modifier=Modifier.fillMaxWidth()) }
-                        if (videos.isEmpty() && !videosLoading) item { Notice(videosError ?: "No videos were returned from the official channel.") }
+                        if (videos.isEmpty() && !videosLoading) {
+                            item { Notice(videosError ?: "Could not load the official video list. Open the DJ Rahat YouTube channel below.") }
+                        }
                         else items(videos, key={ "video-${it.id}" }) { video ->
-                            VideoRow(video, selectedVideo?.id == video.id) { selectedVideo = video }
+                            VideoRow(video) { openYoutubeVideo(ctx, video.id) }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
                         item {
-                            LinkRow("Open official YouTube channel", "All uploads, playlists and live videos", Icons.Default.OpenInNew) {
+                            LinkRow("Open official YouTube channel", "Play all uploads and playlists in YouTube", Icons.Default.OpenInNew) {
                                 open(ctx, YOUTUBE)
                             }
                         }
@@ -530,9 +432,6 @@ fun DJRahatApp() {
         }
         if (showPlayer && selected != null) PlayerSheet(selected!!,tracks,controller,playing,selected!!.id in favorites,{favorites=changeFavorite(ctx,selected!!.id,favorites)},{showPlayer=false},{showEffects=true})
         if (showEffects) EqualizerSheet(onClose={showEffects=false})
-        if (selectedDeviceVideo != null) {
-            LocalVideoPlayerDialog(video=selectedDeviceVideo!!, onClose={selectedDeviceVideo=null})
-        }
     }
 }
 
@@ -560,6 +459,18 @@ private fun changeFavorite(c:Context,id:Int,current:Set<Int>):Set<Int> {
     return next
 }
 private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))
+
+private fun openYoutubeVideo(context: Context, videoId: String) {
+    val videoUri = Uri.parse("https://www.youtube.com/watch?v=$videoId")
+    val youtubeIntent = Intent(Intent.ACTION_VIEW, videoUri).apply {
+        setPackage("com.google.android.youtube")
+    }
+    try {
+        context.startActivity(youtubeIntent)
+    } catch (_: Exception) {
+        context.startActivity(Intent(Intent.ACTION_VIEW, videoUri))
+    }
+}
 
 
 @Composable
@@ -1142,193 +1053,35 @@ private fun SpotifyArtistPlayer() {
 
 
 @Composable
-private fun DeviceVideoRow(video: LocalVideo, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val thumbnail by produceState<android.graphics.Bitmap?>(initialValue=null, key1=video.uri) {
-        value = withContext(Dispatchers.IO) { loadVideoFrame(context, video.uri) }
-    }
-    Surface(color=Panel, shape=RoundedCornerShape(14.dp), modifier=Modifier.fillMaxWidth().clickable(onClick=onClick)) {
-        Row(Modifier.padding(10.dp), verticalAlignment=Alignment.CenterVertically) {
-            if (thumbnail != null) {
-                Image(
-                    bitmap=thumbnail!!.asImageBitmap(),
-                    contentDescription=video.title,
-                    contentScale=ContentScale.Crop,
-                    modifier=Modifier.size(width=104.dp, height=68.dp).clip(RoundedCornerShape(10.dp))
-                )
-            } else {
-                Box(
-                    Modifier.size(width=104.dp, height=68.dp).clip(RoundedCornerShape(10.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF3A1018), Color(0xFF151017)))),
-                    contentAlignment=Alignment.Center
-                ) {
-                    Icon(Icons.Default.PlayCircleFilled, null, tint=Color.White, modifier=Modifier.size(34.dp))
-                }
-            }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(video.title, color=Color.White, fontSize=12.sp, fontWeight=FontWeight.SemiBold, maxLines=2, overflow=TextOverflow.Ellipsis)
-                Text(time(video.durationMs), color=Muted, fontSize=10.sp)
-                Text(if (video.sizeBytes > 0) "%.1f MB".format(video.sizeBytes / (1024f * 1024f)) else "Local video", color=Muted, fontSize=9.sp)
-            }
-            Icon(Icons.Default.PlayArrow, null, tint=Red, modifier=Modifier.size(28.dp))
-        }
-    }
-}
-
-@OptIn(UnstableApi::class)
-@Composable
-private fun LocalVideoPlayerDialog(video: LocalVideo, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val player = remember(video.uri) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(video.uri))
-            prepare()
-            playWhenReady = true
-        }
-    }
-    DisposableEffect(player) {
-        onDispose { player.release() }
-    }
-    Dialog(onDismissRequest=onClose, properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(color=Color(0xFF171111), shape=RoundedCornerShape(18.dp), modifier=Modifier.fillMaxWidth().padding(12.dp)) {
-            Column(Modifier.padding(12.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text(video.title, color=Color.White, fontWeight=FontWeight.Bold, maxLines=1, overflow=TextOverflow.Ellipsis, modifier=Modifier.weight(1f))
-                    IconButton(onClick=onClose) { Icon(Icons.Default.Close, "Close video", tint=Color.White) }
-                }
-                AndroidView(
-                    modifier=Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                    factory={ viewContext ->
-                        PlayerView(viewContext).apply {
-                            this.player = player
-                            useController = true
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                        }
-                    },
-                    update={ it.player = player }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit) {
+private fun VideoRow(video: ArtistVideo, onClick: () -> Unit) {
     Surface(
-        color=if (selected) Color(0xFF301116) else Panel,
+        color=Panel,
         shape=RoundedCornerShape(15.dp),
         modifier=Modifier.fillMaxWidth().clickable(onClick=onClick)
     ) {
         Row(Modifier.padding(9.dp), verticalAlignment=Alignment.CenterVertically) {
-            AsyncImage(
-                model=video.thumbnail,
-                contentDescription=video.title,
-                contentScale=ContentScale.Crop,
-                modifier=Modifier.size(width=118.dp, height=72.dp).clip(RoundedCornerShape(10.dp))
-            )
+            Box {
+                AsyncImage(
+                    model=video.thumbnail,
+                    contentDescription=video.title,
+                    contentScale=ContentScale.Crop,
+                    modifier=Modifier.size(width=132.dp, height=76.dp).clip(RoundedCornerShape(10.dp))
+                )
+                Icon(
+                    Icons.Default.PlayCircleFilled,
+                    contentDescription="Play on YouTube",
+                    tint=Color.White,
+                    modifier=Modifier.align(Alignment.Center).size(32.dp)
+                )
+            }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 Text(video.title, color=Color.White, fontSize=12.sp, fontWeight=FontWeight.SemiBold, maxLines=2, overflow=TextOverflow.Ellipsis)
                 Text(video.published.ifBlank { "DJ Rahat • Official video" }, color=Muted, fontSize=10.sp)
-                Text(if (selected) "NOW SELECTED" else "TAP TO PLAY", color=if (selected) Red else Muted, fontSize=8.sp, letterSpacing=1.sp, fontWeight=FontWeight.Bold)
+                Text("WATCH ON YOUTUBE", color=Red, fontSize=8.sp, letterSpacing=1.sp, fontWeight=FontWeight.Bold)
             }
-            Icon(Icons.Default.PlayCircleFilled, null, tint=Red, modifier=Modifier.size(27.dp))
+            Icon(Icons.Default.OpenInNew, null, tint=Red, modifier=Modifier.size(22.dp))
         }
     }
 }
 
-@Composable
-private fun YoutubeVideoPlayer(video: ArtistVideo) {
-    val html = remember(video.id) {
-        """
-        <!doctype html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-          <meta name="referrer" content="strict-origin-when-cross-origin">
-          <style>
-            html,body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#080808; }
-            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
-          </style>
-        </head>
-        <body>
-          <iframe
-            src="https://www.youtube.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com&widget_referrer=https%3A%2F%2Fdjrahat.com"
-            title="DJ Rahat official music video"
-            referrerpolicy="strict-origin-when-cross-origin"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowfullscreen>
-          </iframe>
-        </body>
-        </html>
-        """.trimIndent()
-    }
-    AndroidView(
-        modifier=Modifier.fillMaxWidth().height(238.dp).clip(RoundedCornerShape(18.dp)),
-        factory={ context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.databaseEnabled = true
-                settings.loadsImagesAutomatically = true
-                settings.javaScriptCanOpenWindowsAutomatically = true
-                settings.setSupportMultipleWindows(true)
-                settings.mediaPlaybackRequiresUserGesture = true
-                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                webChromeClient = object : WebChromeClient() {
-                    private var fullscreenView: View? = null
-                    private var fullscreenCallback: CustomViewCallback? = null
-                    private var originalSystemUi = 0
-
-                    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                        val activity = context as? Activity ?: return
-                        if (fullscreenView != null) {
-                            callback.onCustomViewHidden()
-                            return
-                        }
-                        fullscreenView = view
-                        fullscreenCallback = callback
-                        val decor = activity.window.decorView as ViewGroup
-                        originalSystemUi = decor.systemUiVisibility
-                        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                        decor.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-                            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    }
-
-                    override fun onHideCustomView() {
-                        val activity = context as? Activity ?: return
-                        val decor = activity.window.decorView as ViewGroup
-                        fullscreenView?.let { decor.removeView(it) }
-                        fullscreenView = null
-                        decor.systemUiVisibility = originalSystemUi
-                        fullscreenCallback?.onCustomViewHidden()
-                        fullscreenCallback = null
-                    }
-                }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
-                }
-                setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                setBackgroundColor(android.graphics.Color.BLACK)
-                // Google documents loadDataWithBaseURL as the Android WebView
-                // method that supplies a non-empty HTTP Referer to YouTube embeds.
-                loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
-                tag = video.id
-            }
-        },
-        update={ view ->
-            if (view.tag != video.id) {
-                view.tag = video.id
-                view.loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
-            }
-        }
-    )
-}
