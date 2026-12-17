@@ -80,7 +80,6 @@ private val fallbackVideos = listOf(
     ArtistVideo("WUyxhCY8e-4", "DJ Rahat x Tasnim Anika x Hasib - Love Mashup"),
     ArtistVideo("oG858xRkkxI", "DJ Rahat feat. Shohag & Iftekharul Islam"),
     ArtistVideo("U_UBGYWEhs8", "DJ Rahat x Sathi Khan x Adib - Pagol Sara Dunia"),
-    ArtistVideo("M22ADSp44dI", "Bappa Mazumder Mashup by DJ Rahat")
 )
 
 class MainActivity : ComponentActivity() {
@@ -228,7 +227,6 @@ fun DJRahatApp() {
     var videos by remember { mutableStateOf<List<ArtistVideo>>(emptyList()) }
     var videosLoading by remember { mutableStateOf(true) }
     var videosError by remember { mutableStateOf<String?>(null) }
-    var selectedVideo by remember { mutableStateOf<ArtistVideo?>(null) }
     var loading by remember { mutableStateOf(true) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("Home") }
@@ -267,7 +265,6 @@ fun DJRahatApp() {
         val result = loadVideos()
         videos = result.videos
         videosError = result.error
-        selectedVideo = result.videos.firstOrNull()
         videosLoading = false
     }
 
@@ -290,7 +287,7 @@ fun DJRahatApp() {
                                     Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                     Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.0.4", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+                                Text("D J  &  M U S I C I A N  •  v1.0.5", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
                             IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
