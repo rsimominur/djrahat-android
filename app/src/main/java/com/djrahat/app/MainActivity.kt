@@ -396,9 +396,7 @@ fun DJRahatApp() {
                                     Text(selectedVideo!!.title, color=Color.White, fontSize=15.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
                                     Text(selectedVideo!!.published.ifBlank { "DJ Rahat • Official video" }, color=Muted, fontSize=10.sp)
                                 }
-                                IconButton(onClick={open(ctx, "https://www.youtube.com/watch?v=${selectedVideo!!.id}")}) {
-                                    Icon(Icons.Default.OpenInNew, "Open on YouTube", tint=Red)
-                                }
+                                Spacer(Modifier.width(1.dp))
                             }
                         }
                         item { Heading("Official video library", "${videos.size} videos") }
@@ -409,11 +407,6 @@ fun DJRahatApp() {
                             VideoRow(video, selectedVideo?.id == video.id) { selectedVideo = video }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
-                        item {
-                            LinkRow("Open official YouTube channel", "All uploads and playlists", Icons.Default.OpenInNew) {
-                                open(ctx, YOUTUBE)
-                            }
-                        }
                     } else if (tab == "About") {
                         item { AboutArtistSection() }
                     } else {
@@ -1071,7 +1064,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
         </head>
         <body>
           <iframe
-            src="https://www.youtube.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
+            src="https://www.youtube-nocookie.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
             title="DJ Rahat official video"
             referrerpolicy="origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -1089,8 +1082,9 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
                 settings.domStorageEnabled = true
                 settings.databaseEnabled = true
                 settings.loadsImagesAutomatically = true
-                settings.javaScriptCanOpenWindowsAutomatically = true
-                settings.setSupportMultipleWindows(true)
+                // Do not allow the embedded player to open browser/app windows.
+                settings.javaScriptCanOpenWindowsAutomatically = false
+                settings.setSupportMultipleWindows(false)
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.loadWithOverviewMode = true
@@ -1130,7 +1124,37 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
                     }
                 }
                 webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
+                    private fun keepPlaybackInApp(view: WebView, uri: Uri): Boolean {
+                        val scheme = uri.scheme?.lowercase()
+                        // Block YouTube deep links that would hand playback to the YouTube app.
+                        if (scheme == "intent" || scheme == "market" || scheme == "vnd.youtube") return true
+
+                        val host = uri.host?.lowercase().orEmpty()
+                        val isYouTubeHost = host == "youtube.com" || host.endsWith(".youtube.com") ||
+                            host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
+
+                        // If YouTube tries to leave the embed for a watch page, stay on the
+                        // selected video and load its embedded player inside this WebView.
+                        if (isYouTubeHost && uri.path == "/watch") {
+                            val videoId = uri.getQueryParameter("v")
+                            if (!videoId.isNullOrBlank()) {
+                                view.loadUrl("https://www.youtube-nocookie.com/embed/${Uri.encode(videoId)}?playsinline=1&rel=0&modestbranding=1")
+                                return true
+                            }
+                        }
+
+                        // Normal HTTPS requests continue in this WebView. No ACTION_VIEW is used.
+                        return false
+                    }
+
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: android.webkit.WebResourceRequest
+                    ): Boolean = keepPlaybackInApp(view, request.url)
+
+                    @Suppress("DEPRECATION")
+                    override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                        keepPlaybackInApp(view, Uri.parse(url))
                 }
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 setBackgroundColor(android.graphics.Color.BLACK)
