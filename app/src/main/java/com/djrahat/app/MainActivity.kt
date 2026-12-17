@@ -1,6 +1,5 @@
 package com.djrahat.app
 
-import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,12 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.ui.viewinterop.AndroidView
-import android.view.View
-import android.view.ViewGroup
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -81,7 +74,7 @@ private data class ArtistVideo(val id: String, val title: String, val published:
 private data class VideoLoadResult(val videos: List<ArtistVideo>, val error: String? = null)
 
 private val fallbackVideos = listOf(
-    ArtistVideo("jHduRTsgmmU", "DJ Rahat x Parvez Sazzad - Bangla Folk Mashup"),
+    ArtistVideo("jHduRTsgmmU", "DJ Rahat x Parvez Sazzad | Bangla Folk Mashup | 2027 Bangla Popular 10 Songs"),
     ArtistVideo("7gRqKZBbDxU", "DJ Rahat x Meer Masum x Dilruba Khan - Pagol Mon"),
     ArtistVideo("WUyxhCY8e-4", "DJ Rahat x Tasnim Anika x Hasib - Love Mashup"),
     ArtistVideo("oG858xRkkxI", "DJ Rahat feat. Shohag & Iftekharul Islam"),
@@ -193,9 +186,12 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
                 // Atom <title> is the video's title. Do not use media:title here:
                 // some feeds expose channel link metadata (for example "Website") there.
                 val atomTitle = entry.getElementsByTagName("title").item(0)?.textContent?.trim().orEmpty()
+                val mediaTitle = entry.getElementsByTagName("media:title").item(0)?.textContent?.trim().orEmpty()
                 val description = entry.getElementsByTagName("media:description").item(0)?.textContent?.trim().orEmpty()
-                val title = normalizeVideoTitle(atomTitle) ?: "DJ Rahat Official Video"
-                val tags = videoHashtags(atomTitle, description)
+                val title = normalizeVideoTitle(atomTitle)
+                    ?: normalizeVideoTitle(mediaTitle)
+                    ?: "DJ Rahat Official Video"
+                val tags = videoHashtags(atomTitle, mediaTitle, description)
                 val published = entry.getElementsByTagName("published").item(0)?.textContent?.take(10).orEmpty()
                 val media = entry.getElementsByTagName("media:thumbnail")
                 val thumbnail = if (media.length > 0) {
@@ -224,7 +220,8 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
                     if (video.title == "DJ Rahat Official Video") {
                         val officialTitle = fetchYoutubeOembedTitle(video.id)
                         val knownTitle = fallbackVideos.firstOrNull { it.id == video.id }?.title
-                        video.copy(title = officialTitle ?: knownTitle ?: video.title)
+                        val uniqueFallback = "DJ Rahat Video • ${video.id}"
+                        video.copy(title = officialTitle ?: knownTitle ?: uniqueFallback)
                     } else {
                         video
                     }
@@ -342,7 +339,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.1.3", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.1.4", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -359,7 +356,6 @@ fun DJRahatApp() {
     var videosLoading by remember { mutableStateOf(true) }
     var videosError by remember { mutableStateOf<String?>(null) }
     var selectedVideo by remember { mutableStateOf<ArtistVideo?>(null) }
-    var videoPlayRequest by remember { mutableIntStateOf(0) }
     val videoListState = rememberLazyListState()
     var loading by remember { mutableStateOf(true) }
     var libraryError by remember { mutableStateOf<String?>(null) }
@@ -420,22 +416,7 @@ fun DJRahatApp() {
         }) { inset ->
             Column(Modifier.fillMaxSize().padding(inset)) {
                 if (tab == "Videos") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AppBrandHeader { open(ctx, SITE) }
-                        selectedVideo?.let { video ->
-                            YoutubeVideoPlayer(video, videoPlayRequest)
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("NOW PLAYING", color = Red, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                Text(video.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (video.hashtags.isNotBlank()) {
-                                    Text(video.hashtags, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { AppBrandHeader { open(ctx, SITE) } }
                 }
                 LazyColumn(state = videoListState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     if (tab != "Videos") item { AppBrandHeader { open(ctx, SITE) } }
@@ -538,13 +519,15 @@ fun DJRahatApp() {
                             item { Notice(videosError ?: "Could not load official videos. Check your internet connection.") }
                         } else items(videos, key={ "video-${it.id}" }) { video ->
                             VideoRow(video, selectedVideo?.id == video.id) {
-                                // A tap on any video should select it, start playback, and bring
-                                // the player into view automatically.
-                                // The player stays pinned above the scrolling library.
-                                // Pause the music service so it cannot mask the video sound.
+                                // Keep playback inside DJ Rahat, but host the WebView in a
+                                // native Activity rather than inside the scrolling Compose tree.
                                 controller?.pause()
                                 selectedVideo = video
-                                videoPlayRequest += 1
+                                ctx.startActivity(
+                                    Intent(ctx, YoutubePlayerActivity::class.java)
+                                        .putExtra(YoutubePlayerActivity.EXTRA_VIDEO_ID, video.id)
+                                        .putExtra(YoutubePlayerActivity.EXTRA_VIDEO_TITLE, video.title)
+                                )
                             }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
@@ -572,6 +555,13 @@ fun DJRahatApp() {
                             val nextTrack = tracks.getOrNull((currentIndex + 1) % tracks.size.coerceAtLeast(1)) ?: selected
                             nextTrack?.let { play(it, tracks, controller); selected = it }
                         } else controller?.seekToNextMediaItem()
+                    },
+                    {
+                        controller?.stop()
+                        controller?.clearMediaItems()
+                        selected = null
+                        playing = false
+                        showPlayer = false
                     }
                 )
             }
@@ -984,13 +974,14 @@ private fun ArtistInfoRow(label: String, value: String) {
         }
     }
 }
-@Composable private fun MiniPlayer(t:Track,playing:Boolean,onOpen:()->Unit,onToggle:()->Unit,onNext:()->Unit) {
+@Composable private fun MiniPlayer(t:Track,playing:Boolean,onOpen:()->Unit,onToggle:()->Unit,onNext:()->Unit,onClose:()->Unit) {
     Surface(color=Color(0xFF241316),shadowElevation=8.dp) {
         Row(Modifier.fillMaxWidth().clickable(onClick=onOpen).padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
             TrackArtwork(t, Modifier.size(42.dp)); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) { Text(t.title,color=Color.White,maxLines=1,fontSize=12.sp,fontWeight=FontWeight.SemiBold); Text("DJ Rahat",color=Muted,fontSize=10.sp) }
             IconButton(onClick=onToggle) { Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White) }
             IconButton(onClick=onNext) { Icon(Icons.Default.SkipNext,null,tint=Color.White) }
+            IconButton(onClick=onClose) { Icon(Icons.Default.Close,"Close player",tint=Muted) }
         }
     }
 }
@@ -1189,199 +1180,7 @@ private fun SpotifyArtistPlayer() {
 
 
 
-@Composable
-private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
-    var isLoading by remember(video.id) { mutableStateOf(true) }
-    var loadError by remember(video.id) { mutableStateOf<String?>(null) }
 
-    val referer = "$YOUTUBE_APP_ORIGIN/"
-    val html = remember(video.id, playRequest) {
-        val autoplay = if (playRequest > 0) "1" else "0"
-        """
-        <!doctype html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-          <meta name="referrer" content="strict-origin-when-cross-origin">
-          <style>
-            html, body {
-              margin: 0; padding: 0; width: 100%; height: 100%;
-              overflow: hidden; background: #000;
-            }
-            #player {
-              display: block; width: 100%; height: 100%;
-              border: 0; background: #000;
-            }
-          </style>
-        </head>
-        <body>
-          <iframe id="player" width="100%" height="100%"
-            src="https://www.youtube.com/embed/${video.id}?autoplay=${autoplay}&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
-            title="${video.title.replace("\"", "&quot;")}"
-            referrerpolicy="strict-origin-when-cross-origin"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowfullscreen>
-          </iframe>
-        </body>
-        </html>
-        """.trimIndent()
-    }
-
-    Box(
-        Modifier.fillMaxWidth()
-            // Keep the WebView player at least 200dp tall on narrow phones.
-            .height(230.dp)
-            .background(Color.Black)
-    ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.databaseEnabled = true
-                    settings.loadsImagesAutomatically = true
-                    settings.javaScriptCanOpenWindowsAutomatically = false
-                    settings.setSupportMultipleWindows(false)
-                    settings.mediaPlaybackRequiresUserGesture = false
-                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    settings.loadWithOverviewMode = true
-                    settings.useWideViewPort = true
-                    android.webkit.CookieManager.getInstance().setAcceptCookie(true)
-                    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    // The Activity is hardware accelerated in AndroidManifest.xml.
-                    // Leave WebView layer handling to Android for its video surface.
-                    setBackgroundColor(android.graphics.Color.BLACK)
-
-                    webChromeClient = object : WebChromeClient() {
-                        private var fullscreenView: View? = null
-                        private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
-                        private var originalSystemUi = 0
-
-                        override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
-                            val activity = context as? Activity ?: run {
-                                callback.onCustomViewHidden()
-                                return
-                            }
-                            if (fullscreenView != null) {
-                                callback.onCustomViewHidden()
-                                return
-                            }
-                            fullscreenView = view
-                            fullscreenCallback = callback
-                            val decor = activity.window.decorView as ViewGroup
-                            originalSystemUi = decor.systemUiVisibility
-                            decor.addView(view, ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            ))
-                            decor.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
-                                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        }
-
-                        override fun onHideCustomView() {
-                            val activity = context as? Activity ?: return
-                            val decor = activity.window.decorView as ViewGroup
-                            fullscreenView?.let { decor.removeView(it) }
-                            fullscreenView = null
-                            decor.systemUiVisibility = originalSystemUi
-                            fullscreenCallback?.onCustomViewHidden()
-                            fullscreenCallback = null
-                        }
-                    }
-
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                            isLoading = true
-                            loadError = null
-                        }
-
-                        override fun onPageFinished(view: WebView, url: String?) {
-                            isLoading = false
-                        }
-
-                        override fun onReceivedError(
-                            view: WebView,
-                            request: android.webkit.WebResourceRequest,
-                            error: android.webkit.WebResourceError
-                        ) {
-                            if (request.isForMainFrame) {
-                                isLoading = false
-                                loadError = "Network error " + error.errorCode + ": " + error.description
-                            }
-                        }
-
-                        override fun onReceivedHttpError(
-                            view: WebView,
-                            request: android.webkit.WebResourceRequest,
-                            errorResponse: android.webkit.WebResourceResponse
-                        ) {
-                            if (request.isForMainFrame && errorResponse.statusCode >= 400) {
-                                isLoading = false
-                                loadError = "YouTube returned HTTP " + errorResponse.statusCode
-                            }
-                        }
-
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView,
-                            request: android.webkit.WebResourceRequest
-                        ): Boolean {
-                            val scheme = request.url.scheme?.lowercase()
-                            return scheme != "http" && scheme != "https"
-                        }
-
-                        @Suppress("DEPRECATION")
-                        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                            val scheme = Uri.parse(url).scheme?.lowercase()
-                            return scheme != "http" && scheme != "https"
-                        }
-                    }
-
-                    tag = "${video.id}:$playRequest"
-                    loadDataWithBaseURL(referer, html, "text/html", "UTF-8", null)
-                }
-            },
-            update = { view ->
-                if (view.tag != "${video.id}:$playRequest") {
-                    view.tag = "${video.id}:$playRequest"
-                    isLoading = true
-                    loadError = null
-                    view.loadDataWithBaseURL(referer, html, "text/html", "UTF-8", null)
-                }
-            }
-        )
-
-        if (isLoading && loadError == null) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = Red)
-            }
-        }
-
-        loadError?.let { message ->
-            Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF171313)) {
-                Column(
-                    Modifier.fillMaxSize().padding(18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = Red, modifier = Modifier.size(30.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text("Video could not be loaded", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text(message, color = Muted, fontSize = 11.sp)
-                    Spacer(Modifier.height(10.dp))
-                    Text("Check your internet connection and try selecting the video again.", color = Muted, fontSize = 10.sp)
-                }
-            }
-        }
-    }
-}
 @Composable
 private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit) {
     Surface(
