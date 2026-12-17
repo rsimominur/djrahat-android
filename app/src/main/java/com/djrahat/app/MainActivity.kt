@@ -380,12 +380,20 @@ fun DJRahatApp() {
                                     else if (playing) controller?.pause() else controller?.play()
                                 },
                                 onPrevious = {
-                                    if ((controller?.mediaItemCount ?: 0) == 0) play(current, tracks, controller)
-                                    else controller?.seekToPreviousMediaItem()
+                                    if ((controller?.mediaItemCount ?: 0) == 0) {
+                                        val index = tracks.indexOfFirst { it.id == current.id }
+                                        val target = tracks.getOrNull((index - 1).coerceAtLeast(0)) ?: current
+                                        selected = target
+                                        play(target, tracks, controller)
+                                    } else controller?.seekToPreviousMediaItem()
                                 },
                                 onNext = {
-                                    if ((controller?.mediaItemCount ?: 0) == 0) play(current, tracks, controller)
-                                    else controller?.seekToNextMediaItem()
+                                    if ((controller?.mediaItemCount ?: 0) == 0) {
+                                        val index = tracks.indexOfFirst { it.id == current.id }
+                                        val target = tracks.getOrNull((index + 1) % tracks.size.coerceAtLeast(1)) ?: current
+                                        selected = target
+                                        play(target, tracks, controller)
+                                    } else controller?.seekToNextMediaItem()
                                 },
                                 onShuffle = { controller?.shuffleModeEnabled = !(controller?.shuffleModeEnabled ?: false) },
                                 onRepeat = {
@@ -500,10 +508,26 @@ fun DJRahatApp() {
                         else items(saved,key={it.id}) { t -> SongRow(t,true,{favorites=changeFavorite(ctx,t.id,favorites)}) { play(t,tracks,controller); selected=t; showPlayer=true } }
                     }
                 }
-                if (selected != null) MiniPlayer(selected!!,playing,{showPlayer=true},{if (playing) controller?.pause() else if (controller?.currentMediaItem == null) selected?.let { play(it, tracks, controller) } else controller?.play()},{controller?.seekToNextMediaItem()})
+                if (selected != null) MiniPlayer(
+                    selected!!,
+                    playing,
+                    { showPlayer = true },
+                    {
+                        if (playing) controller?.pause()
+                        else if (controller?.currentMediaItem == null) selected?.let { play(it, tracks, controller) }
+                        else controller?.play()
+                    },
+                    {
+                        if ((controller?.mediaItemCount ?: 0) == 0) {
+                            val currentIndex = tracks.indexOfFirst { it.id == selected?.id }
+                            val nextTrack = tracks.getOrNull((currentIndex + 1) % tracks.size.coerceAtLeast(1)) ?: selected
+                            nextTrack?.let { play(it, tracks, controller); selected = it }
+                        } else controller?.seekToNextMediaItem()
+                    }
+                )
             }
         }
-        if (showPlayer && selected != null) PlayerSheet(selected!!,controller,playing,selected!!.id in favorites,{favorites=changeFavorite(ctx,selected!!.id,favorites)},{showPlayer=false},{showEffects=true})
+        if (showPlayer && selected != null) PlayerSheet(selected!!,tracks,controller,playing,selected!!.id in favorites,{favorites=changeFavorite(ctx,selected!!.id,favorites)},{showPlayer=false},{showEffects=true})
         if (showEffects) EqualizerSheet(onClose={showEffects=false})
         if (selectedDeviceVideo != null) {
             LocalVideoPlayerDialog(video=selectedDeviceVideo!!, onClose={selectedDeviceVideo=null})
@@ -913,7 +937,7 @@ private fun ArtistInfoRow(label: String, value: String) {
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerSheet(t:Track,c:MediaController?,playing:Boolean,fav:Boolean,onFav:()->Unit,onClose:()->Unit,onEffects:()->Unit) {
+private fun PlayerSheet(t:Track,all:List<Track>,c:MediaController?,playing:Boolean,fav:Boolean,onFav:()->Unit,onClose:()->Unit,onEffects:()->Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded=true)
     var pos by remember { mutableFloatStateOf(0f) }
     var dur by remember { mutableFloatStateOf(1f) }
@@ -977,17 +1001,24 @@ private fun PlayerSheet(t:Track,c:MediaController?,playing:Boolean,fav:Boolean,o
                 IconButton(onClick={c?.shuffleModeEnabled=!(c?.shuffleModeEnabled?:false)}) {
                     Icon(Icons.Default.Shuffle,null,tint=if(c?.shuffleModeEnabled==true)Red else Color.White,modifier=Modifier.size(25.dp))
                 }
-                IconButton(onClick={c?.seekToPreviousMediaItem()}) {
+                IconButton(onClick={
+                    if (c?.currentMediaItem == null) play(t, all, c) else c?.seekToPreviousMediaItem()
+                }) {
                     Icon(Icons.Default.SkipPrevious,null,tint=Color.White,modifier=Modifier.size(33.dp))
                 }
                 FilledIconButton(
-                    onClick={if(playing)c?.pause() else c?.play()},
+                    onClick={
+                        if (c?.currentMediaItem == null) play(t, all, c)
+                        else if (playing) c?.pause() else c?.play()
+                    },
                     modifier=Modifier.size(76.dp),
                     colors=IconButtonDefaults.filledIconButtonColors(containerColor=Red)
                 ) {
                     Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(40.dp))
                 }
-                IconButton(onClick={c?.seekToNextMediaItem()}) {
+                IconButton(onClick={
+                    if (c?.currentMediaItem == null) play(t, all, c) else c?.seekToNextMediaItem()
+                }) {
                     Icon(Icons.Default.SkipNext,null,tint=Color.White,modifier=Modifier.size(33.dp))
                 }
                 IconButton(onClick={c?.repeatMode=when(c?.repeatMode){Player.REPEAT_MODE_OFF->Player.REPEAT_MODE_ALL;Player.REPEAT_MODE_ALL->Player.REPEAT_MODE_ONE;else->Player.REPEAT_MODE_OFF}}) {
