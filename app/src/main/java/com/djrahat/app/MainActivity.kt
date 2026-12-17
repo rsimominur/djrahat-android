@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -538,7 +539,18 @@ fun DJRahatApp() {
 private fun play(t:Track, all:List<Track>, c:MediaController?) {
     val p=c ?: return
     val index=all.indexOfFirst { it.id==t.id }.coerceAtLeast(0)
-    p.setMediaItems(all.map { MediaItem.Builder().setMediaId(it.id.toString()).setUri(it.url).build() },index,0L)
+    p.setMediaItems(all.map { track ->
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setArtworkUri(track.coverUrl?.let { Uri.parse(it) })
+            .build()
+        MediaItem.Builder()
+            .setMediaId(track.id.toString())
+            .setUri(track.url)
+            .setMediaMetadata(metadata)
+            .build()
+    },index,0L)
     p.prepare(); p.play()
 }
 private fun readFavorites(c:Context)=c.getSharedPreferences("djrahat",Context.MODE_PRIVATE).getStringSet("favorites",emptySet())?.mapNotNull{it.toIntOrNull()}?.toSet()?:emptySet()
