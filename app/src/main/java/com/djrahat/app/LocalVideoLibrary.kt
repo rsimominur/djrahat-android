@@ -29,7 +29,7 @@ fun loadDeviceVideos(context: Context): List<LocalVideo> {
         projection,
         null,
         null,
-        "\${MediaStore.Video.Media.DATE_ADDED} DESC"
+        "${MediaStore.Video.Media.DATE_ADDED} DESC"
     )?.use { cursor ->
         val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
         val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
