@@ -54,8 +54,10 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -96,11 +98,14 @@ class MainActivity : ComponentActivity() {
 private data class TrackLoadResult(val tracks: List<Track>, val error: String? = null)
 
 
-private fun readableVideoTitle(vararg values: String): String? {
+private fun normalizeVideoTitle(raw: String): String? {
     val hashtagPattern = Regex("#[\\p{L}\\p{N}_]+")
     val htmlPattern = Regex("<[^>]*>")
-    return values.asSequence()
-        .flatMap { it.lines().asSequence() }
+    val channelLinkLabel = Regex(
+        "(?i)^(website|url|wikipedia|youtube|instagram|facebook|spotify|apple music|amazon prime|deezer|tidal)$"
+    )
+
+    return raw.lineSequence()
         .map { line ->
             line.replace(htmlPattern, " ")
                 .replace("&amp;", "&")
@@ -108,12 +113,13 @@ private fun readableVideoTitle(vararg values: String): String? {
                 .replace("&#39;", "'")
                 .replace(hashtagPattern, " ")
                 .replace(Regex("\\s+"), " ")
-                .trim(' ', '-', '|', '•', ':', '·')
+                .trim(' ', '-', '|', '•', ':', '·', '*')
         }
         .firstOrNull { line ->
             line.length >= 4 &&
                 line.any { it.isLetter() } &&
                 !line.startsWith("http", ignoreCase = true) &&
+                !channelLinkLabel.matches(line) &&
                 !line.equals("DJ Rahat", ignoreCase = true) &&
                 !line.equals("official video", ignoreCase = true)
         }
@@ -127,6 +133,32 @@ private fun videoHashtags(vararg values: String): String =
         .take(8)
         .joinToString(" ")
 
+private fun fetchYoutubeOembedTitle(videoId: String): String? {
+    var connection: HttpURLConnection? = null
+    return try {
+        val videoUrl = Uri.encode("https://www.youtube.com/watch?v=$videoId")
+        connection = URL("https://www.youtube.com/oembed?url=$videoUrl&format=json")
+            .openConnection() as HttpURLConnection
+        connection.connectTimeout = 6000
+        connection.readTimeout = 6000
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+        )
+
+        if (connection.responseCode !in 200..299) return null
+
+        val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        normalizeVideoTitle(json.optString("title"))
+    } catch (_: Exception) {
+        null
+    } finally {
+        connection?.disconnect()
+    }
+}
+
 private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) {
     var connection: HttpURLConnection? = null
     try {
@@ -134,10 +166,14 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
         connection = URL(feed).openConnection() as HttpURLConnection
         connection.connectTimeout = 12000
         connection.readTimeout = 15000
-        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
+        connection.setRequestProperty(
+            "User-Agent",
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"
+        )
         connection.setRequestProperty("Accept", "application/atom+xml,application/xml,text/xml")
         val code = connection.responseCode
         if (code !in 200..299) throw IllegalStateException("YouTube feed returned HTTP $code")
+
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = false
             runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
@@ -154,34 +190,64 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
                 val id = entry.getElementsByTagName("yt:videoId").item(0)?.textContent?.trim().orEmpty()
                 if (id.isBlank()) continue
 
+                // Atom <title> is the video's title. Do not use media:title here:
+                // some feeds expose channel link metadata (for example "Website") there.
                 val atomTitle = entry.getElementsByTagName("title").item(0)?.textContent?.trim().orEmpty()
-                val mediaTitle = entry.getElementsByTagName("media:title").item(0)?.textContent?.trim().orEmpty()
                 val description = entry.getElementsByTagName("media:description").item(0)?.textContent?.trim().orEmpty()
-                val title = readableVideoTitle(mediaTitle, atomTitle, description)
-                    ?: "DJ Rahat Official Video"
-                val tags = videoHashtags(mediaTitle, atomTitle, description)
+                val title = normalizeVideoTitle(atomTitle) ?: "DJ Rahat Official Video"
+                val tags = videoHashtags(atomTitle, description)
                 val published = entry.getElementsByTagName("published").item(0)?.textContent?.take(10).orEmpty()
                 val media = entry.getElementsByTagName("media:thumbnail")
                 val thumbnail = if (media.length > 0) {
-                    (media.item(0) as? org.w3c.dom.Element)?.getAttribute("url")?.takeIf { it.startsWith("https://") }
+                    (media.item(0) as? org.w3c.dom.Element)
+                        ?.getAttribute("url")
+                        ?.takeIf { it.startsWith("https://") }
                 } else null
-                add(ArtistVideo(
-                    id = id,
-                    title = title,
-                    published = published,
-                    thumbnail = thumbnail ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
-                    hashtags = tags
-                ))
+
+                add(
+                    ArtistVideo(
+                        id = id,
+                        title = title,
+                        published = published,
+                        thumbnail = thumbnail ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                        hashtags = tags
+                    )
+                )
             }
         }
-        val merged = (fetched + fallbackVideos).distinctBy { it.id }.take(30)
-        VideoLoadResult(merged, if (fetched.isEmpty()) "Showing featured videos while the channel feed is unavailable." else null)
+
+        // If the Atom title contains only hashtags, ask YouTube oEmbed for the real title.
+        // Resolve missing titles concurrently so a long library does not wait on serial requests.
+        val titledVideos = coroutineScope {
+            fetched.map { video ->
+                async(Dispatchers.IO) {
+                    if (video.title == "DJ Rahat Official Video") {
+                        val officialTitle = fetchYoutubeOembedTitle(video.id)
+                        val knownTitle = fallbackVideos.firstOrNull { it.id == video.id }?.title
+                        video.copy(title = officialTitle ?: knownTitle ?: video.title)
+                    } else {
+                        video
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val merged = (titledVideos + fallbackVideos).distinctBy { it.id }.take(30)
+        VideoLoadResult(
+            merged,
+            if (fetched.isEmpty()) "Showing featured videos while the channel feed is unavailable." else null
+        )
     } catch (e: Exception) {
-        VideoLoadResult(fallbackVideos, "Showing featured videos. Live channel list could not be refreshed: \${e.localizedMessage ?: e.javaClass.simpleName}")
+        VideoLoadResult(
+            fallbackVideos,
+            "Showing featured videos. Live channel list could not be refreshed: ${e.localizedMessage ?: e.javaClass.simpleName}"
+        )
     } finally {
         connection?.disconnect()
     }
 }
+
+
 
 private val appleAlbumToTrackId = mapOf(
     1696160806L to 1,
@@ -230,7 +296,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.1.1")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.1.2")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -266,6 +332,23 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
 }
 
 @Composable
+private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("dj ", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+                Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+                Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+            }
+            Text("D J  &  M U S I C I A N  •  v1.1.2", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+        }
+        IconButton(onClick = onWebsiteClick) {
+            Icon(Icons.Default.Language, "Website", tint = Color.White)
+        }
+    }
+}
+
+@Composable
 fun DJRahatApp() {
     val ctx = LocalContext.current
     var controller by remember { mutableStateOf<MediaController?>(null) }
@@ -276,7 +359,6 @@ fun DJRahatApp() {
     var selectedVideo by remember { mutableStateOf<ArtistVideo?>(null) }
     var videoPlayRequest by remember { mutableIntStateOf(0) }
     val videoListState = rememberLazyListState()
-    val uiScope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("Home") }
@@ -308,14 +390,14 @@ fun DJRahatApp() {
         val result = loadTracks()
         tracks = result.tracks
         libraryError = result.error
-        selected = tracks.firstOrNull()
+        // Keep the mini-player hidden until the user chooses a song.
         loading = false
     }
     LaunchedEffect(Unit) {
         val result = loadVideos()
         videos = result.videos
         videosError = result.error
-        selectedVideo = result.videos.firstOrNull()
+        // Do not start a video automatically; show the player only after a video tap.
         videosLoading = false
     }
 
@@ -329,20 +411,26 @@ fun DJRahatApp() {
             }
         }) { inset ->
             Column(Modifier.fillMaxSize().padding(inset)) {
-                LazyColumn(state = videoListState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("dj ", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
-                                    Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
-                                    Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+                if (tab == "Videos") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppBrandHeader { open(ctx, SITE) }
+                        selectedVideo?.let { video ->
+                            YoutubeVideoPlayer(video, videoPlayRequest)
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("NOW PLAYING", color = Red, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Text(video.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (video.hashtags.isNotBlank()) {
+                                    Text(video.hashtags, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                Text("D J  &  M U S I C I A N  •  v1.1.1", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
                             }
-                            IconButton(onClick = { open(ctx, SITE) }) { Icon(Icons.Default.Language, "Website", tint = Color.White) }
                         }
                     }
+                }
+                LazyColumn(state = videoListState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                    if (tab != "Videos") item { AppBrandHeader { open(ctx, SITE) } }
                     if (tab == "Home") {
                         item {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -436,19 +524,6 @@ fun DJRahatApp() {
                             item { Notice(libraryError ?: "The online music catalogue is not available yet.") }
                         }
                     } else if (tab == "Videos") {
-                        item { Heading("DJ Rahat Videos", "Watch official music videos inside the app") }
-                        if (selectedVideo != null) item { YoutubeVideoPlayer(selectedVideo!!, videoPlayRequest) }
-                        if (selectedVideo != null) item {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("NOW PLAYING", color=Red, fontSize=9.sp, fontWeight=FontWeight.Bold, letterSpacing=1.2.sp)
-                                    Text(selectedVideo!!.title, color=Color.White, fontSize=16.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
-                                    if (selectedVideo!!.hashtags.isNotBlank()) Text(selectedVideo!!.hashtags, color=Muted, fontSize=10.sp, maxLines=2, overflow=TextOverflow.Ellipsis)
-                                    Text(selectedVideo!!.published.ifBlank { "DJ Rahat • Official video" }, color=Muted, fontSize=10.sp)
-                                }
-                                Spacer(Modifier.width(1.dp))
-                            }
-                        }
                         item { Heading("Official video library", "${videos.size} videos") }
                         if (videosLoading) item { LinearProgressIndicator(color=Red, modifier=Modifier.fillMaxWidth()) }
                         if (videos.isEmpty() && !videosLoading) {
@@ -457,11 +532,11 @@ fun DJRahatApp() {
                             VideoRow(video, selectedVideo?.id == video.id) {
                                 // A tap on any video should select it, start playback, and bring
                                 // the player into view automatically.
+                                // The player stays pinned above the scrolling library.
+                                // Pause the music service so it cannot mask the video sound.
+                                controller?.pause()
                                 selectedVideo = video
                                 videoPlayRequest += 1
-                                uiScope.launch {
-                                    videoListState.animateScrollToItem(2)
-                                }
                             }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
@@ -1126,11 +1201,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
               overflow: hidden; background: #000;
             }
             #player {
-              position: absolute; inset: 0; width: 100%; height: 100%;
-              border: 0; background: #000;
-            }
-            iframe {
-              position: absolute; inset: 0; width: 100%; height: 100%;
+              display: block; width: 100%; height: 100%;
               border: 0; background: #000;
             }
           </style>
@@ -1150,7 +1221,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
 
     Box(
         Modifier.fillMaxWidth()
-            .height(270.dp)
+            .aspectRatio(16f / 9f)
             .background(Color.Black)
     ) {
         AndroidView(
@@ -1167,6 +1238,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.loadWithOverviewMode = true
                     settings.useWideViewPort = true
+                    android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     setLayerType(View.LAYER_TYPE_HARDWARE, null)
                     setBackgroundColor(android.graphics.Color.BLACK)
