@@ -1189,8 +1189,29 @@ private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit)
 
 @Composable
 private fun YoutubeVideoPlayer(video: ArtistVideo) {
-    val embedUrl = remember(video.id) {
-        "https://www.youtube.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
+    val html = remember(video.id) {
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+          <meta name="referrer" content="strict-origin-when-cross-origin">
+          <style>
+            html,body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#080808; }
+            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+          </style>
+        </head>
+        <body>
+          <iframe
+            src="https://www.youtube.com/embed/${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com&widget_referrer=https%3A%2F%2Fdjrahat.com"
+            title="DJ Rahat official music video"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowfullscreen>
+          </iframe>
+        </body>
+        </html>
+        """.trimIndent()
     }
     AndroidView(
         modifier=Modifier.fillMaxWidth().height(238.dp).clip(RoundedCornerShape(18.dp)),
@@ -1246,15 +1267,16 @@ private fun YoutubeVideoPlayer(video: ArtistVideo) {
                 }
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 setBackgroundColor(android.graphics.Color.BLACK)
+                // Google documents loadDataWithBaseURL as the Android WebView
+                // method that supplies a non-empty HTTP Referer to YouTube embeds.
+                loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
                 tag = video.id
-                // YouTube Error 153 is returned when the embed request has no Referer.
-                loadUrl(embedUrl, mapOf("Referer" to "https://djrahat.com/"))
             }
         },
         update={ view ->
             if (view.tag != video.id) {
                 view.tag = video.id
-                view.loadUrl(embedUrl, mapOf("Referer" to "https://djrahat.com/"))
+                view.loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
             }
         }
     )
