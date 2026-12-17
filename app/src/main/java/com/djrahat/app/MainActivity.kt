@@ -1,13 +1,18 @@
 package com.djrahat.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.viewinterop.AndroidView
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +27,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,12 +47,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -54,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.xml.parsers.DocumentBuilderFactory
@@ -113,7 +125,7 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
         val document = factory.newDocumentBuilder().parse(connection.inputStream)
         val entries = document.getElementsByTagName("entry")
         val fetched = buildList {
-            for (index in 0 until entries.length()) {
+            for (index in 0 until entries.length) {
                 val entry = entries.item(index) as? org.w3c.dom.Element ?: continue
                 val id = entry.getElementsByTagName("yt:videoId").item(0)?.textContent?.trim().orEmpty()
                 if (id.isBlank()) continue
@@ -130,6 +142,43 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
         VideoLoadResult(merged, if (fetched.isEmpty()) "Showing featured videos while the channel feed is unavailable." else null)
     } catch (e: Exception) {
         VideoLoadResult(fallbackVideos, "Showing featured videos. Live channel list could not be refreshed: ${e.localizedMessage ?: e.javaClass.simpleName}")
+    } finally {
+        connection?.disconnect()
+    }
+}
+
+
+private val appleAlbumToTrackId = mapOf(
+    1696160806L to 1,
+    1672832702L to 2,
+    1696151714L to 3,
+    1696141863L to 5,
+    1677063963L to 6,
+    1678535642L to 7
+)
+
+private fun loadAppleArtwork(): Map<Int, String> {
+    var connection: HttpURLConnection? = null
+    return try {
+        val albumIds = appleAlbumToTrackId.keys.joinToString(",")
+        connection = URL("https://itunes.apple.com/lookup?id=$albumIds").openConnection() as HttpURLConnection
+        connection.connectTimeout = 8000
+        connection.readTimeout = 10000
+        connection.setRequestProperty("Accept", "application/json")
+        val code = connection.responseCode
+        if (code !in 200..299) return emptyMap()
+        val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val rows = root.optJSONArray("results") ?: return emptyMap()
+        buildMap {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val trackId = appleAlbumToTrackId[row.optLong("collectionId")] ?: continue
+                val artwork = row.optString("artworkUrl100").takeIf { it.startsWith("https://") } ?: continue
+                put(trackId, artwork.replace("100x100bb", "600x600bb"))
+            }
+        }
+    } catch (_: Exception) {
+        emptyMap()
     } finally {
         connection?.disconnect()
     }
@@ -155,6 +204,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
             return@withContext TrackLoadResult(emptyList(), "Music server error ($code). ${detail.orEmpty()}")
         }
         val json = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+        val officialCovers = loadAppleArtwork()
         val result = buildList {
             for (i in 0 until json.length()) {
                 val o = json.getJSONObject(i)
@@ -162,8 +212,13 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
                 if (audioUrl.startsWith("https://")) {
                     val title = o.optString("title").ifBlank { "DJ Rahat Track ${i + 1}" }
                     val artist = o.optString("artist").ifBlank { "DJ Rahat" }
-                    val cover = o.optString("cover_url").takeIf { it.startsWith("https://") }
-                    add(Track(o.optInt("id", i + 1), title, audioUrl, artist, cover))
+                    val trackId = o.optInt("id", i + 1)
+                    val cover = officialCovers[trackId] ?: when (trackId) {
+                        4 -> "https://i.ytimg.com/vi/M22ADSp44dI/hqdefault.jpg"
+                        in 1..7 -> null
+                        else -> o.optString("cover_url").takeIf { it.startsWith("https://") }
+                    }
+                    add(Track(trackId, title, audioUrl, artist, cover))
                 }
             }
         }
