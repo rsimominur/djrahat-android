@@ -227,6 +227,7 @@ fun DJRahatApp() {
     var videos by remember { mutableStateOf<List<ArtistVideo>>(emptyList()) }
     var videosLoading by remember { mutableStateOf(true) }
     var videosError by remember { mutableStateOf<String?>(null) }
+    var selectedVideo by remember { mutableStateOf<ArtistVideo?>(null) }
     var loading by remember { mutableStateOf(true) }
     var libraryError by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("Home") }
@@ -265,6 +266,7 @@ fun DJRahatApp() {
         val result = loadVideos()
         videos = result.videos
         videosError = result.error
+        selectedVideo = result.videos.firstOrNull()
         videosLoading = false
     }
 
@@ -385,17 +387,29 @@ fun DJRahatApp() {
                             item { Notice(libraryError ?: "The online music catalogue is not available yet.") }
                         }
                     } else if (tab == "Videos") {
-                        item { Heading("DJ Rahat Videos", "Official YouTube videos • Tap to watch") }
+                        item { Heading("DJ Rahat Videos", "Watch official music videos inside the app") }
+                        if (selectedVideo != null) item { YoutubeVideoPlayer(selectedVideo!!) }
+                        if (selectedVideo != null) item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(selectedVideo!!.title, color=Color.White, fontSize=15.sp, fontWeight=FontWeight.Bold, maxLines=2, overflow=TextOverflow.Ellipsis)
+                                    Text(selectedVideo!!.published.ifBlank { "DJ Rahat • Official video" }, color=Muted, fontSize=10.sp)
+                                }
+                                IconButton(onClick={open(ctx, "https://www.youtube.com/watch?v=${selectedVideo!!.id}")}) {
+                                    Icon(Icons.Default.OpenInNew, "Open on YouTube", tint=Red)
+                                }
+                            }
+                        }
+                        item { Heading("Official video library", "${videos.size} videos") }
                         if (videosLoading) item { LinearProgressIndicator(color=Red, modifier=Modifier.fillMaxWidth()) }
                         if (videos.isEmpty() && !videosLoading) {
-                            item { Notice(videosError ?: "Could not load the official video list. Open the DJ Rahat YouTube channel below.") }
-                        }
-                        else items(videos, key={ "video-${it.id}" }) { video ->
-                            VideoRow(video) { openYoutubeVideo(ctx, video.id) }
+                            item { Notice(videosError ?: "Could not load official videos. Check your internet connection.") }
+                        } else items(videos, key={ "video-${it.id}" }) { video ->
+                            VideoRow(video, selectedVideo?.id == video.id) { selectedVideo = video }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
                         item {
-                            LinkRow("Open official YouTube channel", "Play all uploads and playlists in YouTube", Icons.Default.OpenInNew) {
+                            LinkRow("Open official YouTube channel", "All uploads and playlists", Icons.Default.OpenInNew) {
                                 open(ctx, YOUTUBE)
                             }
                         }
@@ -457,17 +471,7 @@ private fun changeFavorite(c:Context,id:Int,current:Set<Int>):Set<Int> {
 }
 private fun open(c:Context,url:String)=c.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))
 
-private fun openYoutubeVideo(context: Context, videoId: String) {
-    val videoUri = Uri.parse("https://www.youtube.com/watch?v=$videoId")
-    val youtubeIntent = Intent(Intent.ACTION_VIEW, videoUri).apply {
-        setPackage("com.google.android.youtube")
-    }
-    try {
-        context.startActivity(youtubeIntent)
-    } catch (_: Exception) {
-        context.startActivity(Intent(Intent.ACTION_VIEW, videoUri))
-    }
-}
+
 
 
 @Composable
@@ -1049,10 +1053,105 @@ private fun SpotifyArtistPlayer() {
 }
 
 
+
 @Composable
-private fun VideoRow(video: ArtistVideo, onClick: () -> Unit) {
+private fun YoutubeVideoPlayer(video: ArtistVideo) {
+    val html = remember(video.id) {
+        """
+        <!doctype html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+          <meta name="referrer" content="origin">
+          <style>
+            html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#080808; }
+            iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+          </style>
+        </head>
+        <body>
+          <iframe
+            src="https://www.youtube.com/embed/\${video.id}?playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fdjrahat.com"
+            title="DJ Rahat official video"
+            referrerpolicy="origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowfullscreen>
+          </iframe>
+        </body>
+        </html>
+        """.trimIndent()
+    }
+    AndroidView(
+        modifier=Modifier.fillMaxWidth().height(238.dp).clip(RoundedCornerShape(18.dp)),
+        factory={ context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.databaseEnabled = true
+                settings.loadsImagesAutomatically = true
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.setSupportMultipleWindows(true)
+                settings.mediaPlaybackRequiresUserGesture = true
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                settings.userAgentString = settings.userAgentString.replace("; wv", "")
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                webChromeClient = object : WebChromeClient() {
+                    private var fullscreenView: View? = null
+                    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+                    private var originalSystemUi = 0
+                    override fun onShowCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {
+                        val activity = context as? Activity ?: return
+                        if (fullscreenView != null) {
+                            callback.onCustomViewHidden()
+                            return
+                        }
+                        fullscreenView = view
+                        fullscreenCallback = callback
+                        val decor = activity.window.decorView as ViewGroup
+                        originalSystemUi = decor.systemUiVisibility
+                        decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                        decor.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+                            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    }
+                    override fun onHideCustomView() {
+                        val activity = context as? Activity ?: return
+                        val decor = activity.window.decorView as ViewGroup
+                        fullscreenView?.let { decor.removeView(it) }
+                        fullscreenView = null
+                        decor.systemUiVisibility = originalSystemUi
+                        fullscreenCallback?.onCustomViewHidden()
+                        fullscreenCallback = null
+                    }
+                }
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
+                }
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                setBackgroundColor(android.graphics.Color.BLACK)
+                // A secure base URL gives the YouTube iframe a non-empty HTTP Referer.
+                // We use the official artist domain, with origin restricted to that domain.
+                loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
+                tag = video.id
+            }
+        },
+        update={ view ->
+            if (view.tag != video.id) {
+                view.tag = video.id
+                view.loadDataWithBaseURL("https://djrahat.com/", html, "text/html", "UTF-8", null)
+            }
+        }
+    )
+}
+
+@Composable
+private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        color=Panel,
+        color=if (selected) Color(0xFF301116) else Panel,
         shape=RoundedCornerShape(15.dp),
         modifier=Modifier.fillMaxWidth().clickable(onClick=onClick)
     ) {
@@ -1066,7 +1165,7 @@ private fun VideoRow(video: ArtistVideo, onClick: () -> Unit) {
                 )
                 Icon(
                     Icons.Default.PlayCircleFilled,
-                    contentDescription="Play on YouTube",
+                    contentDescription="Play inside app",
                     tint=Color.White,
                     modifier=Modifier.align(Alignment.Center).size(32.dp)
                 )
@@ -1075,9 +1174,8 @@ private fun VideoRow(video: ArtistVideo, onClick: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(5.dp)) {
                 Text(video.title, color=Color.White, fontSize=12.sp, fontWeight=FontWeight.SemiBold, maxLines=2, overflow=TextOverflow.Ellipsis)
                 Text(video.published.ifBlank { "DJ Rahat • Official video" }, color=Muted, fontSize=10.sp)
-                Text("WATCH ON YOUTUBE", color=Red, fontSize=8.sp, letterSpacing=1.sp, fontWeight=FontWeight.Bold)
+                Text(if (selected) "NOW PLAYING" else "PLAY INSIDE APP", color=if(selected) Red else Muted, fontSize=8.sp, letterSpacing=1.sp, fontWeight=FontWeight.Bold)
             }
-            Icon(Icons.Default.OpenInNew, null, tint=Red, modifier=Modifier.size(22.dp))
         }
     }
 }
