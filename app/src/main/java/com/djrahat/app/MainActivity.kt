@@ -296,7 +296,7 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
         connection.setRequestProperty("apikey", SUPABASE_ANON_KEY)
         connection.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.1.2")
+        connection.setRequestProperty("User-Agent", "DJRahatAndroid/1.1.3")
         val code = connection.responseCode
         if (code !in 200..299) {
             val detail = try {
@@ -314,10 +314,12 @@ private suspend fun loadTracks(): TrackLoadResult = withContext(Dispatchers.IO) 
                     val title = o.optString("title").ifBlank { "DJ Rahat Track ${i + 1}" }
                     val artist = o.optString("artist").ifBlank { "DJ Rahat" }
                     val trackId = o.optInt("id", i + 1)
-                    val cover = officialCovers[trackId] ?: when (trackId) {
+                    // Prefer official artwork, then preserve the cover uploaded in the music database.
+                    // Only use the legacy thumbnail as a final fallback for track 4.
+                    val databaseCover = o.optString("cover_url").takeIf { it.startsWith("https://") }
+                    val cover = officialCovers[trackId] ?: databaseCover ?: when (trackId) {
                         4 -> "https://i.ytimg.com/vi/M22ADSp44dI/hqdefault.jpg"
-                        in 1..7 -> null
-                        else -> o.optString("cover_url").takeIf { it.startsWith("https://") }
+                        else -> null
                     }
                     add(Track(trackId, title, audioUrl, artist, cover))
                 }
@@ -340,7 +342,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.1.2", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.1.3", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -390,8 +392,14 @@ fun DJRahatApp() {
         val result = loadTracks()
         tracks = result.tracks
         libraryError = result.error
-        // Keep the mini-player hidden until the user chooses a song.
         loading = false
+    }
+    // Restore the mini-player only when Media3 already has a real current song.
+    // A fresh launch with no current item must not invent a fixed first song.
+    LaunchedEffect(controller, tracks) {
+        val activeMediaId = controller?.currentMediaItem?.mediaId
+        val activeTrack = activeMediaId?.let { id -> tracks.firstOrNull { it.id.toString() == id } }
+        if (activeTrack != null) selected = activeTrack
     }
     LaunchedEffect(Unit) {
         val result = loadVideos()
@@ -1207,7 +1215,7 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
           </style>
         </head>
         <body>
-          <iframe id="player"
+          <iframe id="player" width="100%" height="100%"
             src="https://www.youtube.com/embed/${video.id}?autoplay=${autoplay}&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
             title="${video.title.replace("\"", "&quot;")}"
             referrerpolicy="strict-origin-when-cross-origin"
@@ -1221,7 +1229,8 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
 
     Box(
         Modifier.fillMaxWidth()
-            .aspectRatio(16f / 9f)
+            // Keep the WebView player at least 200dp tall on narrow phones.
+            .height(230.dp)
             .background(Color.Black)
     ) {
         AndroidView(
@@ -1240,7 +1249,8 @@ private fun YoutubeVideoPlayer(video: ArtistVideo, playRequest: Int) {
                     settings.useWideViewPort = true
                     android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    // The Activity is hardware accelerated in AndroidManifest.xml.
+                    // Leave WebView layer handling to Android for its video surface.
                     setBackgroundColor(android.graphics.Color.BLACK)
 
                     webChromeClient = object : WebChromeClient() {
