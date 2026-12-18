@@ -444,7 +444,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.2.1", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.2.2", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -1408,7 +1408,7 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
                 </head>
                 <body>
                   <iframe id="player" width="100%" height="100%"
-                    src="https://www.youtube.com/embed/\${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
+                    src="https://www.youtube.com/embed/VIDEO_ID?autoplay=1&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
                     title="DJ Rahat video player"
                     referrerpolicy="strict-origin-when-cross-origin"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share"
@@ -1443,7 +1443,7 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
                   </script>
                 </body>
                 </html>
-            """.trimIndent()
+            """.trimIndent().replace("VIDEO_ID", video.id)
 
             // YouTube verifies embedded Android WebViews using the application's registered ID.
             loadDataWithBaseURL("https://com.djrahat.app/", html, "text/html", "UTF-8", null)
