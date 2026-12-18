@@ -154,6 +154,7 @@ class YoutubePlayerActivity : Activity() {
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 loadWithOverviewMode = true
                 useWideViewPort = true
+                userAgentString = userAgentString.replace("; wv", "")
             }
         }
         CookieManager.getInstance().setAcceptCookie(true)
@@ -290,7 +291,7 @@ class YoutubePlayerActivity : Activity() {
                     return true
                 }
 
-                if (request.isForMainFrame &&
+                if (request?.isForMainFrame == true &&
                     host != "djrahat.com" &&
                     host != "www.djrahat.com"
                 ) return true
