@@ -1,5 +1,11 @@
 import org.gradle.api.GradleException
 
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
+}
+
 // Release signing is supplied at build time. Never commit an upload keystore or passwords.
 val uploadKeystorePath = providers.environmentVariable("DJRAHAT_UPLOAD_KEYSTORE").orNull
 val uploadKeyAlias = providers.environmentVariable("DJRAHAT_UPLOAD_KEY_ALIAS").orNull
