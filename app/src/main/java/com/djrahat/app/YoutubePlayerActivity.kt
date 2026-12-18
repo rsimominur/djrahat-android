@@ -274,6 +274,7 @@ class YoutubePlayerActivity : Activity() {
                 allowfullscreen>
               </iframe>
               <script>
+                var djrahatPlayerResponded = false;
                 var tag = document.createElement('script');
                 tag.src = "https://www.youtube.com/iframe_api";
                 var firstScript = document.getElementsByTagName('script')[0];
@@ -281,13 +282,21 @@ class YoutubePlayerActivity : Activity() {
                 function onYouTubeIframeAPIReady() {
                   new YT.Player('player', {
                     events: {
-                      onReady: function() { console.log('DJRAHAT_PLAYER_READY'); },
-                      onError: function(event) { console.log('DJRAHAT_PLAYER_ERROR:' + event.data); },
+                      onReady: function() {
+                        djrahatPlayerResponded = true;
+                        console.log('DJRAHAT_PLAYER_READY');
+                      },
+                      onError: function(event) {
+                        djrahatPlayerResponded = true;
+                        console.log('DJRAHAT_PLAYER_ERROR:' + event.data);
+                      },
                       onAutoplayBlocked: function() { console.log('DJRAHAT_AUTOPLAY_BLOCKED'); }
                     }
                   });
                 }
-                setTimeout(function() { console.log('DJRAHAT_PLAYER_TIMEOUT'); }, 20000);
+                setTimeout(function() {
+                  if (!djrahatPlayerResponded) console.log('DJRAHAT_PLAYER_TIMEOUT');
+                }, 20000);
               </script>
             </body>
             </html>
