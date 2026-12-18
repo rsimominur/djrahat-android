@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.ConsoleMessage
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -178,7 +179,66 @@ class YoutubePlayerActivity : Activity() {
                 fullscreenCallback = null
             }
         }
-        webView.webChromeClient = activeChromeClient
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                loading.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+            }
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                val message = consoleMessage.message()
+                when {
+                    message == "DJRAHAT_PLAYER_READY" -> runOnUiThread {
+                        loading.visibility = View.GONE
+                        status.text = "YouTube player is ready. Tap Play if playback does not start."
+                    }
+                    message == "DJRAHAT_AUTOPLAY_BLOCKED" -> runOnUiThread {
+                        loading.visibility = View.GONE
+                        status.text = "Automatic playback was blocked. Tap Play in the YouTube player."
+                    }
+                    message.startsWith("DJRAHAT_PLAYER_ERROR:") -> {
+                        val code = message.substringAfter(":").toIntOrNull()
+                        val details = when (code) {
+                            2 -> "Invalid video request (error 2)."
+                            5 -> "YouTube HTML5 player error (error 5)."
+                            100 -> "This video is unavailable or private (error 100)."
+                            101, 150 -> "The video owner does not allow in-app embedding (error $code)."
+                            153 -> "YouTube did not receive the app identity / Referer (error 153)."
+                            else -> "YouTube playback error ${code ?: "unknown"}."
+                        }
+                        runOnUiThread {
+                            loading.visibility = View.GONE
+                            status.text = details
+                        }
+                    }
+                    message == "DJRAHAT_PLAYER_TIMEOUT" -> runOnUiThread {
+                        loading.visibility = View.GONE
+                        status.text = "YouTube did not respond. Check internet access and retry."
+                    }
+                }
+                return true
+            }
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (fullscreenView != null) { callback.onCustomViewHidden(); return }
+                fullscreenView = view
+                fullscreenCallback = callback
+                originalSystemUi = window.decorView.systemUiVisibility
+                content.visibility = View.GONE
+                root.addView(view, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+                window.decorView.systemUiVisibility =
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            }
+            override fun onHideCustomView() {
+                fullscreenView?.let { root.removeView(it) }
+                fullscreenView = null
+                content.visibility = View.VISIBLE
+                window.decorView.systemUiVisibility = originalSystemUi
+                fullscreenCallback?.onCustomViewHidden()
+                fullscreenCallback = null
+            }
+        }
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -188,7 +248,9 @@ class YoutubePlayerActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 loading.visibility = View.GONE
-                status.text = " "
+                if (status.text.toString().startsWith("Loading")) {
+                    status.text = "Waiting for YouTube player…"
+                }
             }
 
             override fun onReceivedError(
@@ -224,14 +286,8 @@ class YoutubePlayerActivity : Activity() {
               <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
               <meta name="referrer" content="strict-origin-when-cross-origin">
               <style>
-                html, body {
-                  margin: 0; padding: 0; width: 100%; height: 100%;
-                  overflow: hidden; background: #000;
-                }
-                iframe {
-                  display: block; width: 100%; height: 100%;
-                  border: 0; background: #000;
-                }
+                html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+                iframe { display: block; width: 100%; height: 100%; border: 0; background: #000; }
               </style>
             </head>
             <body>
@@ -242,10 +298,27 @@ class YoutubePlayerActivity : Activity() {
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowfullscreen>
               </iframe>
+              <script>
+                var tag = document.createElement('script');
+                tag.src = "https://www.youtube.com/iframe_api";
+                var firstScript = document.getElementsByTagName('script')[0];
+                firstScript.parentNode.insertBefore(tag, firstScript);
+                function onYouTubeIframeAPIReady() {
+                  new YT.Player('player', {
+                    events: {
+                      onReady: function() { console.log('DJRAHAT_PLAYER_READY'); },
+                      onError: function(event) { console.log('DJRAHAT_PLAYER_ERROR:' + event.data); },
+                      onAutoplayBlocked: function() { console.log('DJRAHAT_AUTOPLAY_BLOCKED'); }
+                    }
+                  });
+                }
+                setTimeout(function() { console.log('DJRAHAT_PLAYER_TIMEOUT'); }, 20000);
+              </script>
             </body>
             </html>
         """.trimIndent()
 
+        // Keep the app's registered applicationId as YouTube's required Referer identity.
         webView.loadDataWithBaseURL(APP_REFERER, html, "text/html", "UTF-8", null)
     }
 
