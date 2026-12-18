@@ -43,7 +43,7 @@ class YoutubePlayerActivity : Activity() {
         const val EXTRA_VIDEO_TITLES = "com.djrahat.app.extra.VIDEO_TITLES"
         const val EXTRA_VIDEO_DATES = "com.djrahat.app.extra.VIDEO_DATES"
         const val EXTRA_VIDEO_THUMBNAILS = "com.djrahat.app.extra.VIDEO_THUMBNAILS"
-        private const val PLAYER_ORIGIN = "https://djrahat.com/"
+        private const val PLAYER_ORIGIN = "https://com.djrahat.app/"
         private val VIDEO_ID_PATTERN = Regex("^[A-Za-z0-9_-]{11}$")
     }
 
@@ -143,6 +143,8 @@ class YoutubePlayerActivity : Activity() {
         webView = WebView(this).apply {
             setBackgroundColor(AndroidColor.BLACK)
             overScrollMode = View.OVER_SCROLL_NEVER
+            // Keep the WebView video surface on the hardware-accelerated path.
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -154,7 +156,6 @@ class YoutubePlayerActivity : Activity() {
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 loadWithOverviewMode = true
                 useWideViewPort = true
-                userAgentString = userAgentString.replace("; wv", "")
             }
         }
         CookieManager.getInstance().setAcceptCookie(true)
@@ -205,9 +206,19 @@ class YoutubePlayerActivity : Activity() {
 
             override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage): Boolean {
                 val message = consoleMessage.message()
-                if (message.startsWith("DJRAHAT_VIDEO_SELECTED:")) {
-                    val title = message.substringAfter(":").take(120)
-                    runOnUiThread { status.text = "Now playing • $title" }
+                when {
+                    message.startsWith("DJRAHAT_PLAYER_STATUS:") -> {
+                        val text = message.substringAfter(":").take(180)
+                        runOnUiThread { status.text = text }
+                    }
+                    message.startsWith("DJRAHAT_VIDEO_SELECTED:") -> {
+                        val title = message.substringAfter(":").take(120)
+                        runOnUiThread { status.text = "Now playing • $title" }
+                    }
+                    message.startsWith("DJRAHAT_PLAYER_ERROR:") -> {
+                        val error = message.substringAfter(":")
+                        runOnUiThread { status.text = "YouTube player error $error." }
+                    }
                 }
                 return true
             }
@@ -348,22 +359,22 @@ class YoutubePlayerActivity : Activity() {
         }
 
         val initialUrl = "https://www.youtube.com/embed/" + selected.id +
-            "?autoplay=1&controls=1&fs=1&playsinline=1&rel=0&origin=https%3A%2F%2Fdjrahat.com"
+            "?autoplay=1&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app"
         val safeSelectedTitle = escapeHtml(selected.title)
         return """
             <!doctype html>
             <html lang="en">
             <head>
                 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-                <meta name="referrer" content="origin">
+                <meta name="referrer" content="strict-origin">
                 <style>
                     * { box-sizing: border-box; }
                     html, body { margin:0; padding:0; width:100%; min-height:100%; background:#080808; color:#fff; font-family:Arial,sans-serif; }
                     body { padding-bottom:18px; }
                     .player-panel { position:sticky; top:0; z-index:20; padding:10px 12px 12px; background:#080808; box-shadow:0 5px 16px rgba(0,0,0,.55); }
                     .eyebrow { color:#e21b2d; font-size:10px; letter-spacing:1.7px; font-weight:700; margin:0 0 7px; }
-                    .player-frame { width:100%; aspect-ratio:16/9; background:#000; border-radius:12px; overflow:hidden; }
-                    iframe { display:block; width:100%; height:100%; border:0; background:#000; }
+                    .player-frame { width:100%; height:270px; min-height:200px; background:#000; border-radius:12px; overflow:hidden; }
+                    iframe { display:block; width:100%; height:270px; min-height:200px; border:0; background:#000; }
                     #now-title { color:#fff; font-size:14px; line-height:1.35; font-weight:700; margin:9px 0 0; }
                     .section-title { margin:16px 14px 10px; color:#fff; font-size:16px; font-weight:800; }
                     .video-list { padding:0 12px; display:flex; flex-direction:column; gap:9px; }
@@ -380,10 +391,10 @@ class YoutubePlayerActivity : Activity() {
                 <section class="player-panel">
                     <p class="eyebrow">NOW PLAYING • DJ RAHAT</p>
                     <div class="player-frame">
-                        <iframe id="yt-player"
+                        <iframe id="yt-player" width="100%" height="270"
                             src="$initialUrl"
                             title="$safeSelectedTitle"
-                            referrerpolicy="origin"
+                            referrerpolicy="strict-origin"
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                             allowfullscreen></iframe>
                     </div>
@@ -394,11 +405,54 @@ class YoutubePlayerActivity : Activity() {
                     $playlistRows
                 </div>
                 <script>
+                    var ytPlayer = null;
+                    var pendingVideoId = null;
+
+                    function reportPlayerStatus(message) {
+                        console.log('DJRAHAT_PLAYER_STATUS:' + message);
+                    }
+
+                    function onYouTubeIframeAPIReady() {
+                        ytPlayer = new YT.Player('yt-player', {
+                            events: {
+                                onReady: function(event) {
+                                    reportPlayerStatus('YouTube player ready');
+                                    if (pendingVideoId) {
+                                        event.target.loadVideoById(pendingVideoId);
+                                        pendingVideoId = null;
+                                    } else {
+                                        event.target.playVideo();
+                                    }
+                                },
+                                onStateChange: function(event) {
+                                    if (event.data === YT.PlayerState.PLAYING) {
+                                        reportPlayerStatus('Playing video');
+                                    } else if (event.data === YT.PlayerState.PAUSED) {
+                                        reportPlayerStatus('Video paused');
+                                    }
+                                },
+                                onError: function(event) {
+                                    console.log('DJRAHAT_PLAYER_ERROR:' + event.data);
+                                    var details = {
+                                        2: 'Invalid video request (error 2).',
+                                        5: 'YouTube HTML5 player error (error 5).',
+                                        100: 'This video is unavailable or private (error 100).',
+                                        101: 'The owner does not allow embedded playback (error 101).',
+                                        150: 'The owner does not allow embedded playback (error 150).',
+                                        153: 'YouTube did not receive the required app identity / Referer (error 153).'
+                                    };
+                                    reportPlayerStatus(details[event.data] || ('YouTube playback error ' + event.data));
+                                },
+                                onAutoplayBlocked: function() {
+                                    reportPlayerStatus('Autoplay blocked. Tap Play in the player.');
+                                }
+                            }
+                        });
+                    }
+
                     function playVideo(id, title) {
                         if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
                         var frame = document.getElementById('yt-player');
-                        frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(id) +
-                            '?autoplay=1&controls=1&fs=1&playsinline=1&rel=0&origin=https%3A%2F%2Fdjrahat.com';
                         frame.title = title;
                         document.getElementById('now-title').textContent = title;
                         var rows = document.querySelectorAll('.video-row');
@@ -408,13 +462,26 @@ class YoutubePlayerActivity : Activity() {
                             var label = row.querySelector('em');
                             if (label) label.textContent = active ? 'NOW PLAYING' : 'TAP TO PLAY';
                         });
+                        if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+                            ytPlayer.loadVideoById(id);
+                        } else {
+                            pendingVideoId = id;
+                            frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(id) +
+                                '?autoplay=1&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app';
+                        }
                         console.log('DJRAHAT_VIDEO_SELECTED:' + title);
+                        reportPlayerStatus('Loading selected video…');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                     window.playVideo = playVideo;
                     function selectVideo(button) {
                         playVideo(button.getAttribute('data-video-id'), button.getAttribute('data-video-title'));
                     }
+
+                    var tag = document.createElement('script');
+                    tag.src = 'https://www.youtube.com/iframe_api';
+                    var firstScript = document.getElementsByTagName('script')[0];
+                    firstScript.parentNode.insertBefore(tag, firstScript);
                 </script>
             </body>
             </html>
