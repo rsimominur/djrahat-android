@@ -445,7 +445,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.2.6", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.2.7", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -523,12 +523,6 @@ fun DJRahatApp() {
             Column(Modifier.fillMaxSize().padding(inset)) {
                 if (tab == "Videos") {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { AppBrandHeader { open(ctx, SITE) } }
-                    selectedVideo?.let { video ->
-                        InlineYoutubePlayer(
-                            video = video,
-                            onClose = { selectedVideo = null }
-                        )
-                    }
                 }
                 LazyColumn(state = videoListState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     if (tab != "Videos") item { AppBrandHeader { open(ctx, SITE) } }
@@ -635,6 +629,16 @@ fun DJRahatApp() {
                                 // Selecting another row replaces the current video in the same player.
                                 controller?.pause()
                                 selectedVideo = video
+                                ctx.startActivity(
+                                    Intent(ctx, YoutubePlayerActivity::class.java).apply {
+                                        putExtra(YoutubePlayerActivity.EXTRA_VIDEO_ID, video.id)
+                                        putExtra(YoutubePlayerActivity.EXTRA_VIDEO_TITLE, video.title)
+                                        putStringArrayListExtra(YoutubePlayerActivity.EXTRA_VIDEO_IDS, ArrayList(videos.map { it.id }))
+                                        putStringArrayListExtra(YoutubePlayerActivity.EXTRA_VIDEO_TITLES, ArrayList(videos.map { it.title }))
+                                        putStringArrayListExtra(YoutubePlayerActivity.EXTRA_VIDEO_DATES, ArrayList(videos.map { it.published }))
+                                        putStringArrayListExtra(YoutubePlayerActivity.EXTRA_VIDEO_THUMBNAILS, ArrayList(videos.map { it.thumbnail }))
+                                    }
+                                )
                             }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
@@ -1318,200 +1322,5 @@ private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit)
                 Text(if (selected) "NOW PLAYING" else "TAP TO PLAY", color=if(selected) Red else Muted, fontSize=8.sp, letterSpacing=1.sp, fontWeight=FontWeight.Bold)
             }
         }
-    }
-}
-
-
-
-
-@Composable
-private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
-    val context = LocalContext.current
-    var playerStatus by remember { mutableStateOf("Loading YouTube video…") }
-
-    // Keep ONE WebView instance for the life of the inline player.
-    // Replacing/destroying WebViews for every selected video can break the
-    // shared Chromium video surface on some Samsung/Android System WebView builds.
-    val webView = remember(context) {
-        WebView(context).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            overScrollMode = android.view.View.OVER_SCROLL_NEVER
-
-            // Leave the view layer at its default (NONE). The Activity and
-            // application remain hardware accelerated in AndroidManifest.xml.
-            // Forcing a separate HW layer on WebView can interfere with video surfaces.
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                loadsImagesAutomatically = true
-                javaScriptCanOpenWindowsAutomatically = false
-                setSupportMultipleWindows(false)
-                mediaPlaybackRequiresUserGesture = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                loadWithOverviewMode = true
-                useWideViewPort = true
-            }
-
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    if (newProgress >= 100 && playerStatus.startsWith("Loading")) {
-                        playerStatus = "YouTube player loaded"
-                    }
-                }
-            }
-
-            webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    playerStatus = "Loading YouTube video…"
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    if (playerStatus.startsWith("Loading")) {
-                        playerStatus = "YouTube player loaded"
-                    }
-                }
-
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    error: WebResourceError?
-                ) {
-                    if (request?.isForMainFrame == true) {
-                        playerStatus = "Unable to load video. Check your internet connection."
-                    }
-                }
-
-                override fun onReceivedHttpError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    errorResponse: android.webkit.WebResourceResponse?
-                ) {
-                    if (request?.isForMainFrame == true && errorResponse != null &&
-                        errorResponse.statusCode >= 400
-                    ) {
-                        playerStatus = "YouTube returned error ${errorResponse.statusCode}."
-                    }
-                }
-            }
-        }
-    }
-
-    // Reuse the same WebView and change only its URL when another row is tapped.
-    LaunchedEffect(video.id) {
-        playerStatus = "Loading YouTube video…"
-        val embedUrl =
-            "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0"
-        webView.loadUrl(
-            embedUrl,
-            mapOf("Referer" to "https://com.djrahat.app/")
-        )
-    }
-
-    DisposableEffect(webView) {
-        onDispose {
-            // Stop the current navigation without destroying Chromium's WebView
-            // instance (destroy() has caused player issues in repeated WebView flows).
-            runCatching {
-                webView.stopLoading()
-                webView.loadUrl("about:blank")
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp)
-            .background(Panel, RoundedCornerShape(16.dp))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                video.title,
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Close video player", tint = Muted)
-            }
-        }
-
-        AndroidView(
-            factory = { webView },
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .background(Color.Black)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(playerStatus, color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-            TextButton(
-                onClick = {
-                    playerStatus = "Reloading YouTube video…"
-                    webView.loadUrl(
-                        "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0",
-                        mapOf("Referer" to "https://com.djrahat.app/")
-                    )
-                },
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-            ) {
-                Text("RETRY", color = Red, fontSize = 10.sp)
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "If video is still black, use the official browser player:",
-                color = Muted,
-                fontSize = 10.sp,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                onClick = {
-                    val watchUrl = Uri.parse("https://m.youtube.com/watch?v=${video.id}")
-                    // Stop inline audio before handing playback to the system browser.
-                    runCatching {
-                        webView.stopLoading()
-                        webView.loadUrl("about:blank")
-                    }
-                    playerStatus = "Opened official YouTube browser player"
-                    runCatching {
-                        CustomTabsIntent.Builder()
-                            .setShowTitle(true)
-                            .build()
-                            .launchUrl(context, watchUrl)
-                    }.onFailure {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, watchUrl))
-                        }
-                    }
-                },
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-            ) {
-                Text("OPEN IN BROWSER", color = Red, fontSize = 10.sp)
-            }
-        }
-        Text(
-            "Browser playback opens over DJ Rahat. Press Back to return; tap RETRY to reload the inline player.",
-            color = Muted,
-            fontSize = 9.sp
-        )
     }
 }
