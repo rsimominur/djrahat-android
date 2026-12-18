@@ -148,41 +148,6 @@ class YoutubePlayerActivity : Activity() {
                 loading.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
             }
 
-            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                if (fullscreenView != null) {
-                    callback.onCustomViewHidden()
-                    return
-                }
-                fullscreenView = view
-                fullscreenCallback = callback
-                originalSystemUi = window.decorView.systemUiVisibility
-                content.visibility = View.GONE
-                root.addView(view, FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                ))
-                window.decorView.systemUiVisibility =
-                    View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            }
-
-            override fun onHideCustomView() {
-                fullscreenView?.let { root.removeView(it) }
-                fullscreenView = null
-                content.visibility = View.VISIBLE
-                window.decorView.systemUiVisibility = originalSystemUi
-                fullscreenCallback?.onCustomViewHidden()
-                fullscreenCallback = null
-            }
-        }
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                loading.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
-            }
             override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
                 val message = consoleMessage.message()
                 when {
@@ -216,20 +181,29 @@ class YoutubePlayerActivity : Activity() {
                 }
                 return true
             }
+
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                if (fullscreenView != null) { callback.onCustomViewHidden(); return }
+                if (fullscreenView != null) {
+                    callback.onCustomViewHidden()
+                    return
+                }
                 fullscreenView = view
                 fullscreenCallback = callback
                 originalSystemUi = window.decorView.systemUiVisibility
                 content.visibility = View.GONE
                 root.addView(view, FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
                 ))
                 window.decorView.systemUiVisibility =
-                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             }
+
             override fun onHideCustomView() {
                 fullscreenView?.let { root.removeView(it) }
                 fullscreenView = null
@@ -239,6 +213,7 @@ class YoutubePlayerActivity : Activity() {
                 fullscreenCallback = null
             }
         }
+        webView.webChromeClient = activeChromeClient
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
