@@ -4,8 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.browser.customtabs.CustomTabsClient
-import androidx.browser.customtabs.CustomTabsIntent
 import android.net.Uri
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -59,6 +57,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -159,6 +159,85 @@ private fun fetchYoutubeOembedTitle(videoId: String): String? {
     }
 }
 
+
+private fun fetchYoutubeDurationSeconds(videoId: String): Int? {
+    var connection: HttpURLConnection? = null
+    return try {
+        connection = URL("https://www.youtube.com/watch?v=$videoId&hl=en")
+            .openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = true
+        connection.connectTimeout = 8000
+        connection.readTimeout = 8000
+        connection.requestMethod = "GET"
+        connection.setRequestProperty(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        )
+        connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+        connection.setRequestProperty("Accept", "text/html,application/xhtml+xml")
+
+        if (connection.responseCode !in 200..299) return null
+
+        val html = connection.inputStream.bufferedReader().use { reader ->
+            val text = StringBuilder()
+            val buffer = CharArray(8192)
+            while (text.length < 2_500_000) {
+                val count = reader.read(buffer)
+                if (count < 0) break
+                text.append(buffer, 0, count)
+            }
+            text.toString()
+        }
+
+        val jsonDuration = Regex("""["']lengthSeconds["']\s*:\s*["'](\d+)["']""")
+            .find(html)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+        if (jsonDuration != null) return jsonDuration
+
+        val durationTag = Regex(
+            """<meta[^>]+itemprop=["']duration["'][^>]+content=["']([^"']+)["']""",
+            RegexOption.IGNORE_CASE
+        ).find(html)?.groupValues?.getOrNull(1)
+            ?: Regex(
+                """<meta[^>]+content=["']([^"']+)["'][^>]+itemprop=["']duration["']""",
+                RegexOption.IGNORE_CASE
+            ).find(html)?.groupValues?.getOrNull(1)
+
+        val iso = durationTag?.let {
+            Regex("""PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?""", RegexOption.IGNORE_CASE)
+                .matchEntire(it)
+        } ?: return null
+
+        val hours = iso.groupValues.getOrNull(1)?.toIntOrNull() ?: 0
+        val minutes = iso.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+        val seconds = iso.groupValues.getOrNull(3)?.toIntOrNull() ?: 0
+        hours * 3600 + minutes * 60 + seconds
+    } catch (_: Exception) {
+        null
+    } finally {
+        connection?.disconnect()
+    }
+}
+
+/**
+ * A full-length video is strictly longer than three minutes. Videos whose
+ * duration cannot be confirmed are hidden rather than accidentally showing Shorts.
+ */
+private suspend fun filterLongFormVideos(videos: List<ArtistVideo>): List<ArtistVideo> =
+    coroutineScope {
+        val requestLimit = Semaphore(4)
+        videos.map { video ->
+            async(Dispatchers.IO) {
+                requestLimit.withPermit {
+                    val durationSeconds = fetchYoutubeDurationSeconds(video.id)
+                    if (durationSeconds != null && durationSeconds > 180) video else null
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
 private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) {
     var connection: HttpURLConnection? = null
     try {
@@ -236,15 +315,29 @@ private suspend fun loadVideos(): VideoLoadResult = withContext(Dispatchers.IO) 
             }.awaitAll()
         }
 
-        val merged = (titledVideos + fallbackVideos).distinctBy { it.id }.take(30)
+        val merged = (titledVideos + fallbackVideos)
+            .distinctBy { it.id }
+            .filterNot {
+                it.title.startsWith("DJ Rahat Video •") ||
+                    it.title.equals("DJ Rahat Official Video", ignoreCase = true)
+            }
+            .take(30)
+        val longFormVideos = filterLongFormVideos(merged)
         VideoLoadResult(
-            merged,
-            if (fetched.isEmpty()) "Showing featured videos while the channel feed is unavailable." else null
+            longFormVideos,
+            when {
+                longFormVideos.isEmpty() ->
+                    "No confirmed full-length videos were found. Shorts and videos with unknown duration are hidden."
+                fetched.isEmpty() ->
+                    "Showing confirmed full-length featured videos; the live channel feed was unavailable."
+                else -> null
+            }
         )
     } catch (e: Exception) {
+        val featuredLongForm = filterLongFormVideos(fallbackVideos)
         VideoLoadResult(
-            fallbackVideos,
-            "Showing featured videos. Live channel list could not be refreshed: ${e.localizedMessage ?: e.javaClass.simpleName}"
+            featuredLongForm,
+            "Live channel list could not be refreshed: ${e.localizedMessage ?: e.javaClass.simpleName}. Only confirmed full-length videos are shown."
         )
     } finally {
         connection?.disconnect()
@@ -346,7 +439,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.1.6", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.2.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -520,33 +613,22 @@ fun DJRahatApp() {
                             item { Notice(libraryError ?: "The online music catalogue is not available yet.") }
                         }
                     } else if (tab == "Videos") {
-                        item { Heading("Official video library", "${videos.size} videos") }
+                        item { Heading("Official video library", "${videos.size} full-length videos") }
                         if (videosLoading) item { LinearProgressIndicator(color=Red, modifier=Modifier.fillMaxWidth()) }
                         if (videos.isEmpty() && !videosLoading) {
                             item { Notice(videosError ?: "Could not load official videos. Check your internet connection.") }
                         } else items(videos, key={ "video-${it.id}" }) { video ->
                             VideoRow(video, selectedVideo?.id == video.id) {
-                                // Pause music, then open YouTube’s official embedded player in an
-                                // OS-provided Custom Tab. This stays in DJ Rahat’s task and avoids
-                                // the Samsung WebView video-surface failure seen on some devices.
+                                // Play inside DJ Rahat using the app's own WebView player.
+                                // This path does not require Chrome or Samsung Internet Custom Tabs.
                                 controller?.pause()
                                 selectedVideo = video
-                                val browserPackage = CustomTabsClient.getPackageName(ctx, null)
-                                if (browserPackage.isNullOrBlank()) {
-                                    Toast.makeText(ctx, "Please install or update Chrome or Samsung Internet to play videos.", Toast.LENGTH_LONG).show()
-                                } else {
-                                    val embedUrl = Uri.parse(
-                                        "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0"
-                                    )
-                                    val customTab = CustomTabsIntent.Builder()
-                                        .setToolbarColor(android.graphics.Color.BLACK)
-                                        .setShowTitle(false)
-                                        .setUrlBarHidingEnabled(true)
-                                        .build()
-                                    // Pin to the browser provider, not the YouTube app.
-                                    customTab.intent.setPackage(browserPackage)
-                                    customTab.launchUrl(ctx, embedUrl)
-                                }
+                                ctx.startActivity(
+                                    Intent(ctx, YoutubePlayerActivity::class.java).apply {
+                                        putExtra(YoutubePlayerActivity.EXTRA_VIDEO_ID, video.id)
+                                        putExtra(YoutubePlayerActivity.EXTRA_VIDEO_TITLE, video.title)
+                                    }
+                                )
                             }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
