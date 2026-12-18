@@ -14,15 +14,15 @@ This checklist describes the release preparation for the Android app. The app co
 
 ## 1. Configure the upload key securely
 
-Create an upload key locally and keep a secure offline backup. Example command:
+DJ Rahat has never been published on Google Play, so create a new upload key for the first release. Run the helper script from the repository in Windows PowerShell: `scripts\\Create-PlayUploadKey.ps1`. It creates a JKS file under your Documents folder, verifies it, and places the Base64 value on your clipboard. It does not upload or print the private key. You can also generate one manually with this command:
 
 ```powershell
 keytool -genkeypair -v -keystore djrahat-upload-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias djrahat-upload
 ```
 
-This creates a new key only for a first release. **If this app has ever been uploaded to Play Console before, use the existing upload key instead; do not create a replacement key.** Keep the keystore and passwords in a secure offline backup.
+This app has not been published before, so this will be its first upload key. Use the alias `djrahat-upload` shown by the helper script. Keep the JKS file and password in separate secure backups. Do not create another key after the first successful Play upload unless Google Play's official upload-key reset process is needed.
 
-For the GitHub secret `DJRAHAT_UPLOAD_KEY_BASE64`, convert the JKS locally in Windows PowerShell:
+For manual setup only, convert the JKS locally in Windows PowerShell for the GitHub secret `DJRAHAT_UPLOAD_KEY_BASE64`:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes(".\\djrahat-upload-key.jks"))
@@ -35,9 +35,9 @@ In GitHub, open **Settings → Secrets and variables → Actions → New reposit
 | Secret name | Value |
 |---|---|
 | `DJRAHAT_UPLOAD_KEY_BASE64` | Base64 text of the JKS upload keystore |
-| `DJRAHAT_UPLOAD_KEY_ALIAS` | Alias used when creating the key |
+| `DJRAHAT_UPLOAD_KEY_ALIAS` | `djrahat-upload` |
 | `DJRAHAT_UPLOAD_STORE_PASSWORD` | Keystore password |
-| `DJRAHAT_UPLOAD_KEY_PASSWORD` | Key password |
+| `DJRAHAT_UPLOAD_KEY_PASSWORD` | Same password as the keystore (press ENTER at keytool's key-password prompt) |
 
 After all four are saved, run the **Build DJ Rahat Android** workflow. The artifact named `dj-rahat-play-signed-aab` is the signed bundle intended for Play Console upload. Keep the upload key and passwords backed up; losing the key can complicate app updates.
 
