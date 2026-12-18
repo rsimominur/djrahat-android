@@ -5,7 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.os.Bundle
@@ -517,6 +522,12 @@ fun DJRahatApp() {
             Column(Modifier.fillMaxSize().padding(inset)) {
                 if (tab == "Videos") {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { AppBrandHeader { open(ctx, SITE) } }
+                    selectedVideo?.let { video ->
+                        InlineYoutubePlayer(
+                            video = video,
+                            onClose = { selectedVideo = null }
+                        )
+                    }
                 }
                 LazyColumn(state = videoListState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     if (tab != "Videos") item { AppBrandHeader { open(ctx, SITE) } }
@@ -619,16 +630,10 @@ fun DJRahatApp() {
                             item { Notice(videosError ?: "Could not load official videos. Check your internet connection.") }
                         } else items(videos, key={ "video-${it.id}" }) { video ->
                             VideoRow(video, selectedVideo?.id == video.id) {
-                                // Play inside DJ Rahat using the app's own WebView player.
-                                // This path does not require Chrome or Samsung Internet Custom Tabs.
+                                // Keep the player on this same Videos screen.
+                                // Selecting another row replaces the current video in the same player.
                                 controller?.pause()
                                 selectedVideo = video
-                                ctx.startActivity(
-                                    Intent(ctx, YoutubePlayerActivity::class.java).apply {
-                                        putExtra(YoutubePlayerActivity.EXTRA_VIDEO_ID, video.id)
-                                        putExtra(YoutubePlayerActivity.EXTRA_VIDEO_TITLE, video.title)
-                                    }
-                                )
                             }
                         }
                         if (!videosError.isNullOrBlank()) item { Text(videosError!!, color=Muted, fontSize=10.sp) }
@@ -1315,3 +1320,175 @@ private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit)
     }
 }
 
+
+
+
+@Composable
+private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var playerStatus by remember(video.id) { mutableStateOf("Loading YouTube player…") }
+
+    val webView = remember(video.id) {
+        WebView(context).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                loadsImagesAutomatically = true
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                loadWithOverviewMode = true
+                useWideViewPort = true
+            }
+
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    val message = consoleMessage.message()
+                    playerStatus = when {
+                        message == "DJRAHAT_PLAYER_READY" -> "Player ready"
+                        message == "DJRAHAT_AUTOPLAY_BLOCKED" ->
+                            "Autoplay blocked. Press Play in the video."
+                        message.startsWith("DJRAHAT_PLAYER_ERROR:") -> {
+                            val code = message.substringAfter(":").toIntOrNull()
+                            when (code) {
+                                2 -> "Invalid video request (error 2)."
+                                5 -> "YouTube HTML5 player error (error 5)."
+                                100 -> "This video is unavailable or private (error 100)."
+                                101, 150 -> "The video owner does not allow in-app playback (error $code)."
+                                153 -> "YouTube could not verify the app identity (error 153)."
+                                else -> "YouTube playback error \${code ?: "unknown"}."
+                            }
+                        }
+                        message == "DJRAHAT_PLAYER_TIMEOUT" ->
+                            "YouTube did not respond. Check your internet connection."
+                        else -> playerStatus
+                    }
+                    return true
+                }
+            }
+
+            webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    playerStatus = "Loading YouTube player…"
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    if (playerStatus.startsWith("Loading")) {
+                        playerStatus = "Waiting for YouTube player…"
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        playerStatus = "Unable to load video. Check your internet connection."
+                    }
+                }
+            }
+
+            val html = """
+                <!doctype html>
+                <html>
+                <head>
+                  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+                  <meta name="referrer" content="strict-origin-when-cross-origin">
+                  <style>
+                    html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000; }
+                    iframe { display:block; width:100%; height:100%; border:0; background:#000; }
+                  </style>
+                </head>
+                <body>
+                  <iframe id="player" width="100%" height="100%"
+                    src="https://www.youtube.com/embed/\${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
+                    title="DJ Rahat video player"
+                    referrerpolicy="strict-origin-when-cross-origin"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share"
+                    allowfullscreen>
+                  </iframe>
+                  <script>
+                    var djrahatPlayerResponded = false;
+                    var tag = document.createElement('script');
+                    tag.src = "https://www.youtube.com/iframe_api";
+                    var firstScript = document.getElementsByTagName('script')[0];
+                    firstScript.parentNode.insertBefore(tag, firstScript);
+                    function onYouTubeIframeAPIReady() {
+                      new YT.Player('player', {
+                        events: {
+                          onReady: function() {
+                            djrahatPlayerResponded = true;
+                            console.log('DJRAHAT_PLAYER_READY');
+                          },
+                          onError: function(event) {
+                            djrahatPlayerResponded = true;
+                            console.log('DJRAHAT_PLAYER_ERROR:' + event.data);
+                          },
+                          onAutoplayBlocked: function() {
+                            console.log('DJRAHAT_AUTOPLAY_BLOCKED');
+                          }
+                        }
+                      });
+                    }
+                    setTimeout(function() {
+                      if (!djrahatPlayerResponded) console.log('DJRAHAT_PLAYER_TIMEOUT');
+                    }, 20000);
+                  </script>
+                </body>
+                </html>
+            """.trimIndent()
+
+            // YouTube verifies embedded Android WebViews using the application's registered ID.
+            loadDataWithBaseURL("https://com.djrahat.app/", html, "text/html", "UTF-8", null)
+        }
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            runCatching {
+                webView.stopLoading()
+                webView.loadUrl("about:blank")
+                webView.removeAllViews()
+                webView.destroy()
+            }
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+        color = Panel,
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    video.title,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Default.Close, contentDescription = "Close video player", tint = Muted)
+                }
+            }
+            AndroidView(
+                factory = { webView },
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            )
+            Text(playerStatus, color = Muted, fontSize = 10.sp)
+        }
+    }
+}
