@@ -61,6 +61,18 @@ Source review found these relevant behaviours in the current app:
 
 Use this source review to complete the Play Console Data Safety form, including any information processed by third-party services. Do not simply select “no data collected” without checking the current Google Play definitions and the third-party providers' processing. Re-check the form if an analytics, advertising, account, crash-reporting or other SDK is added later.
 
+### Supabase access review
+
+The connected Supabase project was checked during release preparation:
+- `public.music_tracks` has Row Level Security enabled.
+- Its public read policy is limited to rows where `is_active = true`.
+- The app's catalogue request is a GET/SELECT request.
+- Unnecessary `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES` and `TRIGGER` grants were revoked from the `anon` role for this table.
+- A follow-up privilege check confirmed anonymous SELECT remains allowed, anonymous INSERT/UPDATE/DELETE are denied, and RLS remains enabled.
+
+Supabase still reports that the music catalogue table is discoverable in the public GraphQL schema because anonymous SELECT is allowed. That is consistent with the app's public catalogue design, but it means the active music catalogue is intentionally public. Do not store private or unreleased content in rows exposed by this policy. The GraphQL exposure was not disabled because the app and possible related clients may depend on public catalogue access.
+
+
 ## 3. Store listing content draft
 
 **App name:** DJ Rahat
