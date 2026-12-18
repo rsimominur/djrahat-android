@@ -425,7 +425,7 @@ class YoutubePlayerActivity : Activity() {
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
-        .replace('"', "&quot;")
+        .replace('"'.toString(), "&quot;")
         .replace("'", "&#39;")
 
     override fun onResume() {
