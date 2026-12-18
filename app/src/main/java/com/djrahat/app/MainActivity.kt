@@ -625,8 +625,8 @@ fun DJRahatApp() {
                             item { Notice(videosError ?: "Could not load official videos. Check your internet connection.") }
                         } else items(videos, key={ "video-${it.id}" }) { video ->
                             VideoRow(video, selectedVideo?.id == video.id) {
-                                // Keep the player on this same Videos screen.
-                                // Selecting another row replaces the current video in the same player.
+                                // Open one in-app player screen with the complete video queue.
+                                // Switching videos there does not require returning to this screen.
                                 controller?.pause()
                                 selectedVideo = video
                                 ctx.startActivity(
