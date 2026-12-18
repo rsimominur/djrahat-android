@@ -16,18 +16,19 @@ This checklist describes the release preparation for the Android app. The app co
 
 Create an upload key locally and keep a secure offline backup. Example command:
 
-```bash
-keytool -genkeypair -v \
-  -keystore djrahat-upload-key.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias djrahat-upload
+```powershell
+keytool -genkeypair -v -keystore djrahat-upload-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias djrahat-upload
 ```
 
-Convert a copy to Base64 locally (do not paste the key or passwords into chat and do not commit the keystore):
+This creates a new key only for a first release. **If this app has ever been uploaded to Play Console before, use the existing upload key instead; do not create a replacement key.** Keep the keystore and passwords in a secure offline backup.
 
-```bash
-base64 -w 0 djrahat-upload-key.jks
+For the GitHub secret `DJRAHAT_UPLOAD_KEY_BASE64`, convert the JKS locally in Windows PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes(".\\djrahat-upload-key.jks"))
 ```
+
+Copy the resulting Base64 text into the GitHub Actions secret. Do not paste the keystore or passwords into chat and do not commit the keystore.
 
 In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add all four:
 
