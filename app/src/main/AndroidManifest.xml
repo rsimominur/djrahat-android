@@ -13,7 +13,8 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".YoutubePlayerActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:hardwareAccelerated="true" />
         <activity
             android:name=".MainActivity"
             android:hardwareAccelerated="true"
