@@ -1,0 +1,14 @@
+# Local Android/Gradle state
+.gradle/
+**/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Never commit private Android signing material
+*.jks
+*.keystore
+*.keystore.*
+key.properties
+djrahat-upload-key.*
