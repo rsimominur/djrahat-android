@@ -117,7 +117,7 @@ Before publishing, confirm that all music, artwork, video links and promotional 
 - Genuine screenshots captured from the final app on supported device sizes.
 - Public support contact details and the live privacy-policy URL.
 - Accurate app category, target audience and content rating.
-- Ads declaration. The current project has no in-app ad SDK, but answer the Console questions based on the actual release build and all linked content.
+- Ads declaration. The current project has no in-app ad SDK, but the embedded YouTube player may show ads controlled by YouTube. Check the final app behaviour and Google Play’s definition before declaring whether the app contains ads; do not infer “No” solely from the absence of an ad SDK.
 - Data Safety form and privacy disclosures.
 - App access instructions if any feature is restricted (the current source does not show account login).
 - Countries/regions, pricing (free or paid) and release track.
