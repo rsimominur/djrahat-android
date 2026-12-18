@@ -2,7 +2,7 @@ name: Build DJ Rahat Android
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, play-store-release-prep ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
