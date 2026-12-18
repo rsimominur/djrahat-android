@@ -444,7 +444,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.2.4", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.2.5", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -1326,17 +1326,19 @@ private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit)
 @Composable
 private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
     val context = LocalContext.current
-    var playerStatus by remember(video.id) { mutableStateOf("Loading YouTube video…") }
-    var hardwareLayerEnabled by remember(video.id) { mutableStateOf(true) }
+    var playerStatus by remember { mutableStateOf("Loading YouTube video…") }
 
-    val webView = remember(video.id) {
+    // Keep ONE WebView instance for the life of the inline player.
+    // Replacing/destroying WebViews for every selected video can break the
+    // shared Chromium video surface on some Samsung/Android System WebView builds.
+    val webView = remember(context) {
         WebView(context).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
+            overScrollMode = android.view.View.OVER_SCROLL_NEVER
 
-            // Work around Android System WebView black-frame rendering regressions.
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            overScrollMode = View.OVER_SCROLL_NEVER
-
+            // Leave the view layer at its default (NONE). The Activity and
+            // application remain hardware accelerated in AndroidManifest.xml.
+            // Forcing a separate HW layer on WebView can interfere with video surfaces.
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -1394,26 +1396,27 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
                     }
                 }
             }
-
-            // Load the official embed directly rather than nesting it in a local iframe.
-            // YouTube's current rules require the app ID in the HTTP Referer header for
-            // a player loaded directly inside an Android WebView.
-            val embedUrl =
-                "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0"
-            loadUrl(
-                embedUrl,
-                mapOf("Referer" to "https://com.djrahat.app/")
-            )
         }
+    }
+
+    // Reuse the same WebView and change only its URL when another row is tapped.
+    LaunchedEffect(video.id) {
+        playerStatus = "Loading YouTube video…"
+        val embedUrl =
+            "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0"
+        webView.loadUrl(
+            embedUrl,
+            mapOf("Referer" to "https://com.djrahat.app/")
+        )
     }
 
     DisposableEffect(webView) {
         onDispose {
+            // Stop the current navigation without destroying Chromium's WebView
+            // instance (destroy() has caused player issues in repeated WebView flows).
             runCatching {
                 webView.stopLoading()
                 webView.loadUrl("about:blank")
-                webView.removeAllViews()
-                webView.destroy()
             }
         }
     }
@@ -1441,7 +1444,6 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
             }
         }
 
-        // Keep the native WebView outside Material Surface/clip layers.
         AndroidView(
             factory = { webView },
             modifier = Modifier
@@ -1450,28 +1452,21 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
                 .background(Color.Black)
         )
 
-        Text(playerStatus, color = Muted, fontSize = 10.sp)
-        TextButton(
-            onClick = {
-                hardwareLayerEnabled = !hardwareLayerEnabled
-                webView.setLayerType(
-                    if (hardwareLayerEnabled) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE,
-                    null
-                )
-                playerStatus = if (hardwareLayerEnabled) {
-                    "Retrying with hardware video rendering…"
-                } else {
-                    "Retrying with default WebView rendering…"
-                }
-                webView.reload()
-            },
-            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                if (hardwareLayerEnabled) "Black screen? Try alternate video rendering" else "Restore hardware video rendering",
-                color = Red,
-                fontSize = 10.sp
-            )
+            Text(playerStatus, color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = {
+                    playerStatus = "Reloading YouTube video…"
+                    webView.reload()
+                },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+            ) {
+                Text("RETRY", color = Red, fontSize = 10.sp)
+            }
         }
     }
 }
