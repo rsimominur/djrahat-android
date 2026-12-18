@@ -1,0 +1,105 @@
+# DJ Rahat — Google Play release checklist
+
+This checklist describes the release preparation for the Android app. The app code and its existing screens/playback features are kept separate from the Play Store build changes.
+
+## Project-side work prepared
+
+- Android SDK: `compileSdk 36`, `targetSdk 36`.
+- Android Gradle Plugin: `8.9.1`; CI Gradle: `8.11.1`; JDK: `17`.
+- Publishing format: Android App Bundle (`.aab`).
+- App version: `1.3.0` (`versionCode 31`).
+- GitHub Actions continues to build the debug APK and also validates the release App Bundle.
+- The bundle is signed only when all four upload-key secrets are configured. Otherwise the workflow labels it as an unsigned validation artifact; **an unsigned AAB must not be submitted to Google Play**.
+- A draft app privacy policy is included at `preview/privacy-policy.html`. The existing Pages workflow deploys the `preview` folder when changes reach `main`.
+
+## 1. Configure the upload key securely
+
+Create an upload key locally and keep a secure offline backup. Example command:
+
+```bash
+keytool -genkeypair -v \
+  -keystore djrahat-upload-key.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -alias djrahat-upload
+```
+
+Convert a copy to Base64 locally (do not paste the key or passwords into chat and do not commit the keystore):
+
+```bash
+base64 -w 0 djrahat-upload-key.jks
+```
+
+In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add all four:
+
+| Secret name | Value |
+|---|---|
+| `DJRAHAT_UPLOAD_KEY_BASE64` | Base64 text of the JKS upload keystore |
+| `DJRAHAT_UPLOAD_KEY_ALIAS` | Alias used when creating the key |
+| `DJRAHAT_UPLOAD_STORE_PASSWORD` | Keystore password |
+| `DJRAHAT_UPLOAD_KEY_PASSWORD` | Key password |
+
+After all four are saved, run the **Build DJ Rahat Android** workflow. The artifact named `dj-rahat-play-signed-aab` is the signed bundle intended for Play Console upload. Keep the upload key and passwords backed up; losing the key can complicate app updates.
+
+In Play Console, enable **Play App Signing** and use this key as the upload key when prompted. Never upload the private keystore to the repository.
+
+## 2. Privacy policy and Data Safety
+
+The app policy page is in `preview/privacy-policy.html`. Once the GitHub Pages deployment for this change succeeds, the expected page URL is:
+
+`https://rsimominur.github.io/djrahat-android/privacy-policy.html`
+
+Open that URL in a private browser window and confirm it loads before entering it in Play Console. If the repository uses a different Pages/custom domain URL, use the actual deployed URL instead.
+
+Source review found these relevant behaviours in the current app:
+- No account registration or personal-profile form is present.
+- Favourite track IDs are stored in private app preferences on the device.
+- The app requests the public music catalogue from Supabase.
+- The app contacts YouTube for channel/video information and uses the embedded YouTube player.
+- Apple iTunes Lookup is queried for album artwork.
+- Audio, artwork and thumbnails are fetched from the HTTPS content hosts referenced by the catalogue/video data.
+- No in-app advertising or analytics SDK was found in the current Gradle dependencies.
+
+Use this source review to complete the Play Console Data Safety form, including any information processed by third-party services. Do not simply select “no data collected” without checking the current Google Play definitions and the third-party providers' processing. Re-check the form if an analytics, advertising, account, crash-reporting or other SDK is added later.
+
+## 3. Store listing content draft
+
+**App name:** DJ Rahat
+
+**Short description draft:**  
+Stream DJ Rahat music, save favourites and watch official videos.
+
+**Full description draft:**  
+Enjoy DJ Rahat’s music and official videos in one place. Browse the available music catalogue, stream tracks, save your favourite songs to your on-device library, and watch featured videos inside the app.
+
+Features:
+- Browse and stream tracks from the DJ Rahat music catalogue.
+- Save favourite tracks in a library stored on your device.
+- Continue audio playback using Android media playback controls.
+- Watch selected DJ Rahat videos through the embedded YouTube player.
+- Find DJ Rahat’s artist information and official links.
+
+An internet connection is required for online music, artwork and video content. Video playback is provided by YouTube and is subject to YouTube availability and restrictions.
+
+Before publishing, confirm that all music, artwork, video links and promotional materials are owned, licensed or otherwise authorized for distribution through this app.
+
+## 4. Assets and declarations still needed in Play Console
+
+- Final 512 × 512 store icon and 1024 × 500 feature graphic.
+- Genuine screenshots captured from the final app on supported device sizes.
+- Public support contact details and the live privacy-policy URL.
+- Accurate app category, target audience and content rating.
+- Ads declaration. The current project has no in-app ad SDK, but answer the Console questions based on the actual release build and all linked content.
+- Data Safety form and privacy disclosures.
+- App access instructions if any feature is restricted (the current source does not show account login).
+- Countries/regions, pricing (free or paid) and release track.
+- Test the signed bundle on real devices before production rollout.
+
+## 5. Account-dependent testing
+
+The developer account type and creation date are not known from the repository. If this is a personal Play Console account created after 13 November 2023, Google requires a closed test with at least 12 testers continuously opted in for 14 days before the account can apply for production access. Confirm the exact requirement shown in that account's Play Console.
+
+Google Play developer registration has a one-time fee. Account verification and review must be completed by the account owner.
+
+## Important
+
+The repository can prepare and build the app, but it cannot complete the developer-account verification, Play Console declarations, tester enrollment, ownership/licensing confirmations or Google's review on the account owner's behalf. A successful CI build is not the same as Play Store approval.
