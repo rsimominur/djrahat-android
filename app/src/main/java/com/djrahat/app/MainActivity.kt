@@ -444,7 +444,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.2.2", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.2.3", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -1362,7 +1362,7 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
                                 100 -> "This video is unavailable or private (error 100)."
                                 101, 150 -> "The video owner does not allow in-app playback (error $code)."
                                 153 -> "YouTube could not verify the app identity (error 153)."
-                                else -> "YouTube playback error \${code ?: "unknown"}."
+                                else -> "YouTube playback error ${code ?: "unknown"}."
                             }
                         }
                         message == "DJRAHAT_PLAYER_TIMEOUT" ->
