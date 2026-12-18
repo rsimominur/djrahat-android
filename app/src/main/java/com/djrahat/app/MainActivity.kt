@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import android.view.View
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.activity.compose.setContent
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -444,7 +445,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.2.5", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.2.6", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -1461,12 +1462,56 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
             TextButton(
                 onClick = {
                     playerStatus = "Reloading YouTube video…"
-                    webView.reload()
+                    webView.loadUrl(
+                        "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0",
+                        mapOf("Referer" to "https://com.djrahat.app/")
+                    )
                 },
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
             ) {
                 Text("RETRY", color = Red, fontSize = 10.sp)
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "If video is still black, use the official browser player:",
+                color = Muted,
+                fontSize = 10.sp,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = {
+                    val watchUrl = Uri.parse("https://m.youtube.com/watch?v=${video.id}")
+                    // Stop inline audio before handing playback to the system browser.
+                    runCatching {
+                        webView.stopLoading()
+                        webView.loadUrl("about:blank")
+                    }
+                    playerStatus = "Opened official YouTube browser player"
+                    runCatching {
+                        CustomTabsIntent.Builder()
+                            .setShowTitle(true)
+                            .build()
+                            .launchUrl(context, watchUrl)
+                    }.onFailure {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, watchUrl))
+                        }
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+            ) {
+                Text("OPEN IN BROWSER", color = Red, fontSize = 10.sp)
+            }
+        }
+        Text(
+            "Browser playback opens over DJ Rahat. Press Back to return; tap RETRY to reload the inline player.",
+            color = Muted,
+            fontSize = 9.sp
+        )
     }
 }
