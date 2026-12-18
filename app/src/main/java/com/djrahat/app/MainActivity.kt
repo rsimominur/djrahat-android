@@ -78,6 +78,7 @@ private const val SITE = "https://djrahat.com/"
 private const val SPOTIFY = "https://open.spotify.com/artist/6bnSCFBsyoGrUZGgojxnIc"
 private const val YOUTUBE = "https://www.youtube.com/@djrahat"
 private const val YOUTUBE_APP_ORIGIN = "https://com.djrahat.app"
+private const val PRIVACY_POLICY_URL = "https://rsimominur.github.io/djrahat-android/privacy-policy.html"
 private const val SUPABASE_URL = "https://vegpurufaspkcdeilnnv.supabase.co"
 private const val SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZlZ3B1cnVmYXNwa2NkZWlsbm52Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQwOTI3MjcsImV4cCI6MjA3OTY2ODcyN30.-46t4N26GThk2Bkzz91VsZoNdE3Fvlz4En0tePFX22w"
 
@@ -1044,6 +1045,7 @@ private fun AboutArtistSection() {
         LinkRow("Press: Guru Go folk fusion", "Dhaka Tribune • 2014 album feature", Icons.Default.Newspaper) { open(context, "https://www.dhakatribune.com/amp/bangladesh/bangladesh-others/89760/shafi-mondol%E2%80%99s-guru-go-his-first-electronic-fusion") }
         LinkRow("Press: DJ education and Garage", "Dhaka Tribune • 2013 feature", Icons.Default.Language) { open(context, "https://www.dhakatribune.com/bangladesh/bangladesh-others/29995/garage-to-celebrate-six-years-anniversary") }
         LinkRow("Business enquiries", "djrahatinfo@gmail.com", Icons.Default.Email) { open(context, "mailto:djrahatinfo@gmail.com") }
+        LinkRow("Privacy Policy", "How the app handles information", Icons.Default.Info) { open(context, PRIVACY_POLICY_URL) }
 
         Text(
             "Profile information is based on the artist’s public YouTube channel and published music coverage. Discography shown here is a selected list.",
