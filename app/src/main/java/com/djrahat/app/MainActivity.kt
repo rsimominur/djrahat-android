@@ -1330,7 +1330,7 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
     var hardwareLayerEnabled by remember { mutableStateOf(false) }
 
     val embedUrl = remember(video.id) {
-        "https://www.youtube.com/embed/\${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0"
+        "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0"
     }
     val refererHeaders = remember {
         mapOf("Referer" to "https://com.djrahat.app/")
@@ -1396,7 +1396,7 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
                     if (request?.isForMainFrame == true && errorResponse != null &&
                         errorResponse.statusCode >= 400
                     ) {
-                        playerStatus = "YouTube returned error \${errorResponse.statusCode}."
+                        playerStatus = "YouTube returned error ${errorResponse.statusCode}."
                     }
                 }
             }
