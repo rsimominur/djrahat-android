@@ -6,13 +6,13 @@ import android.content.Intent
 import android.widget.Toast
 import android.net.Uri
 import android.webkit.CookieManager
-import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -444,7 +444,7 @@ private fun AppBrandHeader(onWebsiteClick: () -> Unit) {
                 Text("r", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                 Text("ahat", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
             }
-            Text("D J  &  M U S I C I A N  •  v1.2.3", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Text("D J  &  M U S I C I A N  •  v1.2.4", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         }
         IconButton(onClick = onWebsiteClick) {
             Icon(Icons.Default.Language, "Website", tint = Color.White)
@@ -1326,11 +1326,17 @@ private fun VideoRow(video: ArtistVideo, selected: Boolean, onClick: () -> Unit)
 @Composable
 private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
     val context = LocalContext.current
-    var playerStatus by remember(video.id) { mutableStateOf("Loading YouTube player…") }
+    var playerStatus by remember(video.id) { mutableStateOf("Loading YouTube video…") }
+    var hardwareLayerEnabled by remember(video.id) { mutableStateOf(true) }
 
     val webView = remember(video.id) {
         WebView(context).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
+
+            // Work around Android System WebView black-frame rendering regressions.
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            overScrollMode = View.OVER_SCROLL_NEVER
+
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -1348,39 +1354,21 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
             webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
-                    val message = consoleMessage.message()
-                    playerStatus = when {
-                        message == "DJRAHAT_PLAYER_READY" -> "Player ready"
-                        message == "DJRAHAT_AUTOPLAY_BLOCKED" ->
-                            "Autoplay blocked. Press Play in the video."
-                        message.startsWith("DJRAHAT_PLAYER_ERROR:") -> {
-                            val code = message.substringAfter(":").toIntOrNull()
-                            when (code) {
-                                2 -> "Invalid video request (error 2)."
-                                5 -> "YouTube HTML5 player error (error 5)."
-                                100 -> "This video is unavailable or private (error 100)."
-                                101, 150 -> "The video owner does not allow in-app playback (error $code)."
-                                153 -> "YouTube could not verify the app identity (error 153)."
-                                else -> "YouTube playback error ${code ?: "unknown"}."
-                            }
-                        }
-                        message == "DJRAHAT_PLAYER_TIMEOUT" ->
-                            "YouTube did not respond. Check your internet connection."
-                        else -> playerStatus
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    if (newProgress >= 100 && playerStatus.startsWith("Loading")) {
+                        playerStatus = "YouTube player loaded"
                     }
-                    return true
                 }
             }
 
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    playerStatus = "Loading YouTube player…"
+                    playerStatus = "Loading YouTube video…"
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (playerStatus.startsWith("Loading")) {
-                        playerStatus = "Waiting for YouTube player…"
+                        playerStatus = "YouTube player loaded"
                     }
                 }
 
@@ -1393,60 +1381,29 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
                         playerStatus = "Unable to load video. Check your internet connection."
                     }
                 }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: android.webkit.WebResourceResponse?
+                ) {
+                    if (request?.isForMainFrame == true && errorResponse != null &&
+                        errorResponse.statusCode >= 400
+                    ) {
+                        playerStatus = "YouTube returned error ${errorResponse.statusCode}."
+                    }
+                }
             }
 
-            val html = """
-                <!doctype html>
-                <html>
-                <head>
-                  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-                  <meta name="referrer" content="strict-origin-when-cross-origin">
-                  <style>
-                    html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000; }
-                    iframe { display:block; width:100%; height:100%; border:0; background:#000; }
-                  </style>
-                </head>
-                <body>
-                  <iframe id="player" width="100%" height="100%"
-                    src="https://www.youtube.com/embed/VIDEO_ID?autoplay=1&controls=1&fs=1&playsinline=1&rel=0&enablejsapi=1&origin=https%3A%2F%2Fcom.djrahat.app&widget_referrer=https%3A%2F%2Fcom.djrahat.app%2F"
-                    title="DJ Rahat video player"
-                    referrerpolicy="strict-origin-when-cross-origin"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share"
-                    allowfullscreen>
-                  </iframe>
-                  <script>
-                    var djrahatPlayerResponded = false;
-                    var tag = document.createElement('script');
-                    tag.src = "https://www.youtube.com/iframe_api";
-                    var firstScript = document.getElementsByTagName('script')[0];
-                    firstScript.parentNode.insertBefore(tag, firstScript);
-                    function onYouTubeIframeAPIReady() {
-                      new YT.Player('player', {
-                        events: {
-                          onReady: function() {
-                            djrahatPlayerResponded = true;
-                            console.log('DJRAHAT_PLAYER_READY');
-                          },
-                          onError: function(event) {
-                            djrahatPlayerResponded = true;
-                            console.log('DJRAHAT_PLAYER_ERROR:' + event.data);
-                          },
-                          onAutoplayBlocked: function() {
-                            console.log('DJRAHAT_AUTOPLAY_BLOCKED');
-                          }
-                        }
-                      });
-                    }
-                    setTimeout(function() {
-                      if (!djrahatPlayerResponded) console.log('DJRAHAT_PLAYER_TIMEOUT');
-                    }, 20000);
-                  </script>
-                </body>
-                </html>
-            """.trimIndent().replace("VIDEO_ID", video.id)
-
-            // YouTube verifies embedded Android WebViews using the application's registered ID.
-            loadDataWithBaseURL("https://com.djrahat.app/", html, "text/html", "UTF-8", null)
+            // Load the official embed directly rather than nesting it in a local iframe.
+            // YouTube's current rules require the app ID in the HTTP Referer header for
+            // a player loaded directly inside an Android WebView.
+            val embedUrl =
+                "https://www.youtube.com/embed/${video.id}?autoplay=1&controls=1&fs=1&playsinline=1&rel=0"
+            loadUrl(
+                embedUrl,
+                mapOf("Referer" to "https://com.djrahat.app/")
+            )
         }
     }
 
@@ -1461,34 +1418,60 @@ private fun InlineYoutubePlayer(video: ArtistVideo, onClose: () -> Unit) {
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-        color = Panel,
-        shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .background(Panel, RoundedCornerShape(16.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    video.title,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = "Close video player", tint = Muted)
-                }
-            }
-            AndroidView(
-                factory = { webView },
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                video.title,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            Text(playerStatus, color = Muted, fontSize = 10.sp)
+            IconButton(onClick = onClose) {
+                Icon(Icons.Default.Close, contentDescription = "Close video player", tint = Muted)
+            }
+        }
+
+        // Keep the native WebView outside Material Surface/clip layers.
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(Color.Black)
+        )
+
+        Text(playerStatus, color = Muted, fontSize = 10.sp)
+        TextButton(
+            onClick = {
+                hardwareLayerEnabled = !hardwareLayerEnabled
+                webView.setLayerType(
+                    if (hardwareLayerEnabled) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE,
+                    null
+                )
+                playerStatus = if (hardwareLayerEnabled) {
+                    "Retrying with hardware video rendering…"
+                } else {
+                    "Retrying with default WebView rendering…"
+                }
+                webView.reload()
+            },
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+        ) {
+            Text(
+                if (hardwareLayerEnabled) "Black screen? Try alternate video rendering" else "Restore hardware video rendering",
+                color = Red,
+                fontSize = 10.sp
+            )
         }
     }
 }
