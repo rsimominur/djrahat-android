@@ -73,7 +73,24 @@ The connected Supabase project was checked during release preparation:
 Supabase still reports that the music catalogue table is discoverable in the public GraphQL schema because anonymous SELECT is allowed. That is consistent with the app's public catalogue design, but it means the active music catalogue is intentionally public. Do not store private or unreleased content in rows exposed by this policy. The GraphQL exposure was not disabled because the app and possible related clients may depend on public catalogue access.
 
 
-## 3. Store listing content draft
+## 3. Foreground Service declaration (required in Play Console)
+
+The Android manifest declares `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and the `mediaPlayback` service type for `.MusicPlaybackService`. The app uses AndroidX Media3 `MediaSessionService` to keep user-started music playing when the app is backgrounded or the screen is locked.
+
+In **Play Console → App content → Foreground service permissions**, declare only **Media playback**. Suggested text (review it against the actual final build):
+
+**Functionality description:**  
+“DJ Rahat uses a media playback foreground service to continue streaming the song that a user explicitly starts in the Music screen when they switch apps or lock the device. Android Media3 provides an ongoing media notification and system media controls so the user can pause or stop playback.”
+
+**User impact if deferred or interrupted:**  
+“If the service is deferred or interrupted, the requested music pauses or stops. The user will not hear the selected track until they return to the app and resume playback. The app does not start music automatically at launch.”
+
+**Demo video required:**  
+Record a real screen video showing the user opening Music, tapping a song, confirming playback, moving the app to the background or locking the screen, and using the media notification/lock-screen controls to pause or resume. Upload the video to a stable public/unlisted URL and paste that URL into the Play Console declaration. Do not submit a mock animation; the video must show the released app behaviour.
+
+Google requires a Play Console declaration for foreground service types used by apps targeting Android 14 or later, with a use-case description, user impact, and a demonstration video. Only keep this service if background playback remains a core user-requested feature.
+
+## 4. Store listing content draft
 
 **App name:** DJ Rahat
 
@@ -94,7 +111,7 @@ An internet connection is required for online music, artwork and video content. 
 
 Before publishing, confirm that all music, artwork, video links and promotional materials are owned, licensed or otherwise authorized for distribution through this app.
 
-## 4. Assets and declarations still needed in Play Console
+## 5. Assets and declarations still needed in Play Console
 
 - Final 512 × 512 store icon and 1024 × 500 feature graphic.
 - Genuine screenshots captured from the final app on supported device sizes.
@@ -106,7 +123,7 @@ Before publishing, confirm that all music, artwork, video links and promotional 
 - Countries/regions, pricing (free or paid) and release track.
 - Test the signed bundle on real devices before production rollout.
 
-## 5. Account-dependent testing
+## 6. Account-dependent testing
 
 The developer account type and creation date are not known from the repository. If this is a personal Play Console account created after 13 November 2023, Google requires a closed test with at least 12 testers continuously opted in for 14 days before the account can apply for production access. Confirm the exact requirement shown in that account's Play Console.
 
